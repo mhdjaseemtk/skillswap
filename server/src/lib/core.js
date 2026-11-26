@@ -1,0 +1,142 @@
+// Shared helpers: errors, auth, GridFS file storage, real-time events, views.
+import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
+import multer from 'multer';
+import { Readable } from 'node:stream';
+import { AccessRequest, Post, Resource, Skill, User } from '../models/index.js';
+import { countLearners, learnerTree } from './lineage.js';
+
+export const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB ?? 50);
+
+export class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+export const fail = (status, message) => { throw new HttpError(status, message); };
+export const isId = v => mongoose.isValidObjectId(v);
+
+// Wraps async route handlers so thrown errors reach the error middleware.
+export const h = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// ---------- auth ----------
+const secret = () => process.env.JWT_SECRET || fail(500, 'JWT_SECRET is not set');
+export const signToken = user => jwt.sign({ sub: user.id }, secret(), { expiresIn: '7d' });
+
+export const requireAuth = h(async (req, res, next) => {
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+  if (!token) fail(401, 'Please log in');
+  let payload;
+  try { payload = jwt.verify(token, secret()); } catch { fail(401, 'Your session expired, please log in again'); }
+  req.user = await User.findById(payload.sub);
+  if (!req.user) fail(401, 'Account not found');
+  next();
+});
+
+// Short-lived links for opening a file in a new tab or <audio>/<video> tag,
+// which cannot send an Authorization header.
+export const signFileLink = (kind, id, userId) =>
+  `/api/files/${kind}/${id}?t=${jwt.sign({ sub: String(userId), kind, id: String(id) }, secret(), { expiresIn: '15m' })}`;
+export function readFileLink(token, kind, id) {
+  try {
+    const p = jwt.verify(token, secret());
+    if (p.kind === kind && p.id === String(id)) return p.sub;
+  } catch { /* fall through */ }
+  fail(403, 'This link expired, open it again from SkillSwap');
+}
+
+// ---------- files (stored in MongoDB GridFS, so Atlas alone is enough) ----------
+export const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024 } });
+const bucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'files' });
+
+export function saveFile(file) {
+  return new Promise((resolve, reject) => {
+    const out = bucket().openUploadStream(file.originalname || 'file', { metadata: { mime: file.mimetype } });
+    Readable.from(file.buffer).pipe(out).on('error', reject).on('finish', () => resolve(out.id));
+  });
+}
+export async function streamFile(res, fileId, mime) {
+  const [info] = await bucket().find({ _id: fileId }).toArray();
+  if (!info) fail(404, 'File not found');
+  res.set({ 'Content-Type': mime || 'application/octet-stream', 'Content-Length': info.length, 'Cache-Control': 'private, max-age=600' });
+  bucket().openDownloadStream(fileId).pipe(res);
+}
+export const deleteFile = fileId => bucket().delete(fileId).catch(() => {});
+
+// ---------- real-time ----------
+let io = null;
+export const setIo = server => { io = server; };
+export const emitTo = (userIds, event, data) => {
+  if (!io) return;
+  for (const u of userIds) io.to(`user:${u}`).emit(event, data);
+};
+export const emitAll = (event, data) => io?.emit(event, data);
+
+export async function addPost(authorId, kind, body, skillId = null) {
+  const post = await Post.create({ author: authorId, kind, body, skill: skillId });
+  const view = await postView(post._id);
+  emitAll('post', view);
+  return view;
+}
+export async function postView(id) {
+  const p = await Post.findById(id).populate('author', 'handle name').lean();
+  return { id: String(p._id), kind: p.kind, body: p.body, skill: p.skill ? String(p.skill) : null, createdAt: p.createdAt,
+    author: { id: String(p.author._id), handle: p.author.handle, name: p.author.name } };
+}
+
+// ---------- views ----------
+const userBrief = u => (u && u._id ? { id: String(u._id), handle: u.handle, name: u.name } : null);
+
+export async function canOpen(resource, userId) {
+  if (resource.access === 'public' || resource.owner.equals(userId)) return true;
+  return !!(await AccessRequest.exists({ resource: resource._id, requester: userId, status: 'approved' }));
+}
+
+export async function resourceView(r, viewerId) {
+  const open = await canOpen(r, viewerId);
+  const mine = await AccessRequest.findOne({ resource: r._id, requester: viewerId }).sort({ _id: -1 }).lean();
+  return {
+    id: String(r._id), skill: String(r.skill), owner: String(r.owner), title: r.title, kind: r.kind,
+    access: r.access, mime: r.mime, size: r.size, createdAt: r.createdAt,
+    canOpen: open, url: open ? r.url ?? null : null,
+    myRequest: mine ? { id: String(mine._id), status: mine.status } : null,
+  };
+}
+
+export async function skillView(skill, viewerId, { withTree = false } = {}) {
+  const s = await Skill.findById(skill._id ?? skill)
+    .populate('owner', 'handle name').populate('category', 'name')
+    .populate('lineage.instructor', 'handle name').populate('lineage.rootInstructor', 'handle name')
+    .populate('lineage.source', 'name').lean();
+  if (!s) return null;
+  const tree = await learnerTree(s._id);
+  const resources = await Resource.find({ skill: s._id }).sort({ _id: 1 });
+  const view = {
+    id: String(s._id), name: s.name, level: s.level, description: s.description, createdAt: s.createdAt,
+    owner: userBrief(s.owner), category: s.category ? { id: String(s.category._id), name: s.category.name } : null,
+    lineage: s.lineage ? {
+      source: s.lineage.source ? { id: String(s.lineage.source._id), name: s.lineage.source.name } : null,
+      instructor: userBrief(s.lineage.instructor), rootInstructor: userBrief(s.lineage.rootInstructor),
+      depth: s.lineage.depth, verified: s.lineage.verified, linkedAt: s.lineage.linkedAt,
+    } : null,
+    learnerCount: countLearners(tree),
+    resources: await Promise.all(resources.map(r => resourceView(r, viewerId))),
+  };
+  if (withTree) view.learners = tree;
+  return view;
+}
+
+export async function requestView(id) {
+  const r = await AccessRequest.findById(id)
+    .populate({ path: 'resource', select: 'title kind skill', populate: { path: 'skill', select: 'name' } })
+    .populate('requester', 'handle name').populate('owner', 'handle name').lean();
+  return {
+    id: String(r._id), status: r.status, message: r.message, createdAt: r.createdAt, decidedAt: r.decidedAt ?? null,
+    resource: { id: String(r.resource._id), title: r.resource.title, kind: r.resource.kind },
+    skill: r.resource.skill ? { id: String(r.resource.skill._id), name: r.resource.skill.name } : null,
+    requester: userBrief(r.requester), owner: userBrief(r.owner),
+  };
+}
+
+export const messageView = m => ({
+  id: String(m._id), from: String(m.from), to: String(m.to), body: m.body, createdAt: m.createdAt,
+  hasAudio: !!m.audio?.fileId, transcript: m.transcript ?? null, transcriptStatus: m.transcriptStatus ?? null,
+});
