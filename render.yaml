@@ -1,0 +1,20 @@
+# Render Blueprint for the SkillSwap API (Express + Socket.IO).
+# On render.com: New > Blueprint > pick this repository.
+services:
+  - type: web
+    name: skillswap-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false # paste your MongoDB Atlas connection string when asked
+      - key: CLIENT_ORIGIN
+        sync: false # your Vercel address, e.g. https://skillswap.vercel.app
