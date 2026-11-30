@@ -40,7 +40,7 @@ export default async function handler(req, res) {
       res.setHeader('Content-Type', 'application/json');
       return res.end(JSON.stringify({ error: 'MONGODB_URI is not set on this deployment' }));
     }
-    connecting ??= mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 })
+    connecting ??= mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000, dbName: process.env.MONGODB_DB || undefined })
       .then(ensureJwtSecret)
       .then(maybeSeed)
       .catch(err => { connecting = null; throw err; });
