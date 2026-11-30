@@ -1,37 +1,65 @@
 @import "tailwindcss";
 
+/* Dark mode follows the .dark class on <html>, set from the Light / Dark / System setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Quiet Studio: white ground, hairline borders, no shadows, black actions, one green for status. */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-brand-50: oklch(0.97 0.02 275);
-  --color-brand-100: oklch(0.93 0.04 275);
-  --color-brand-200: oklch(0.87 0.08 275);
-  --color-brand-400: oklch(0.70 0.16 275);
-  --color-brand-500: oklch(0.60 0.20 275);
-  --color-brand-600: oklch(0.52 0.21 275);
-  --color-brand-700: oklch(0.45 0.19 275);
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Warm neutrals replace the cool slate scale everywhere. */
+  --color-slate-50: #f7f7f5;
+  --color-slate-100: #f1f1ef;
+  --color-slate-200: #e7e7e4;
+  --color-slate-300: #d4d4d0;
+  --color-slate-400: #a3a39e;
+  --color-slate-500: #6b6f76;
+  --color-slate-600: #52555b;
+  --color-slate-700: #3a3c41;
+  --color-slate-800: #232427;
+  --color-slate-900: #161719;
+  --color-slate-950: #0e0f10;
+
+  /* Brand is the single studio green. */
+  --color-brand-50: #eaf4ee;
+  --color-brand-100: #d3e9db;
+  --color-brand-200: #a9d3b8;
+  --color-brand-300: #7dbb95;
+  --color-brand-400: #4fa274;
+  --color-brand-500: #258858;
+  --color-brand-600: #17734a;
+  --color-brand-700: #115d3b;
 }
 
-:root { color-scheme: light dark; }
-body { @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+
+body { @apply bg-white font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+::selection { @apply bg-brand-100 text-slate-900; }
 
 @utility card {
-  @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900;
+  @apply rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950;
 }
 @utility input {
-  @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:ring-4 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-900 dark:focus:ring-brand-500/20;
+  @apply w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-slate-900 focus:ring-0 dark:border-slate-800 dark:bg-slate-900 dark:focus:border-slate-300;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[.98] disabled:pointer-events-none disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 active:scale-[.98] disabled:pointer-events-none disabled:opacity-40 dark:focus-visible:outline-white;
 }
 @utility btn-primary {
-  @apply btn bg-brand-600 text-white shadow-sm shadow-brand-600/20 hover:bg-brand-700;
+  @apply btn bg-slate-950 text-white hover:bg-slate-700 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200;
 }
 @utility btn-ghost {
-  @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800;
+  @apply btn border border-slate-200 bg-white text-slate-800 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-900;
 }
 @utility btn-danger {
-  @apply btn border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:bg-slate-900 dark:hover:bg-rose-950;
+  @apply btn border border-slate-200 bg-white text-rose-600 hover:border-rose-200 hover:bg-rose-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-rose-950;
 }
 @utility label {
   @apply mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300;
+}
+/* Small uppercase mono caption used for section labels and metadata. */
+@utility meta {
+  @apply font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-slate-500;
 }

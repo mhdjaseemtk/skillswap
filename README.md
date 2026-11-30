@@ -72,10 +72,12 @@ cd server && npm test
 
 **4. Lineage.** When you add a skill, SkillSwap checks whether an owner approved your request for materials of the same skill. If one did, that person is credited as your teacher automatically, along with whoever started the chain. If several did, you pick one. You can also name a teacher by hand, and that link is marked unverified. Each skill page shows the chain above it and a tree of everyone who learned it.
 
-## Deploying (Vercel + Render + Atlas)
+## Deploying on Vercel + MongoDB Atlas
 
-1. **MongoDB Atlas:** create a cluster and copy the connection string.
-2. **Render (API):** create a new Web Service from the `server` folder. Use build command `npm install` and start command `npm start`. Set `MONGODB_URI`, `JWT_SECRET` and `CLIENT_ORIGIN` (your Vercel URL).
-3. **Vercel (website):** import the repo with root directory `client`. Set `NEXT_PUBLIC_API_URL` to your Render URL.
+Both halves run on Vercel as two projects, and the database is a free Atlas cluster.
 
-Uploaded files are stored in MongoDB itself, so Render's temporary disk is not a problem. The free Atlas tier holds 512 MB, though.
+1. **MongoDB Atlas:** create a free cluster, a database user, and allow access from anywhere (`0.0.0.0/0`), since Vercel has no fixed IP. Copy the connection string.
+2. **API project:** root directory `server`. `server/vercel.json` runs the whole Express app as one function (`server/api/index.js`). Set `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN` (the website URL) and `MAX_UPLOAD_MB=4`.
+3. **Website project:** root directory `client`, framework Next.js. Set `NEXT_PUBLIC_API_URL` to the API URL and `NEXT_PUBLIC_REALTIME=poll`.
+
+Vercel functions cannot hold WebSocket connections, so on Vercel live updates (chat, typing, requests, feed) are delivered by polling `/api/events` every 3 seconds instead of Socket.IO. Events are kept in MongoDB for one hour. Vercel also caps request bodies at 4.5 MB, so uploads are limited to 4 MB there. Running locally or with Docker still uses Socket.IO and 50 MB uploads.

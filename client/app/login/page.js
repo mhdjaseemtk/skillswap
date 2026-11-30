@@ -26,11 +26,11 @@ export default function LoginPage() {
 
   return (
     <AuthCard title="Welcome back" subtitle="Log in to keep learning and sharing."
-      footer={<>New to SkillSwap? <Link href="/register" className="font-semibold text-brand-600 hover:underline">Create an account</Link></>}>
+      footer={<>New to SkillSwap? <Link href="/register" className="font-medium text-slate-950 underline underline-offset-2 dark:text-white">Create an account</Link></>}>
       <form onSubmit={submit} className="space-y-4">
         <div><label className="label" htmlFor="login">Email or username</label><input id="login" name="login" className="input" autoComplete="username" required /></div>
         <div><label className="label" htmlFor="password">Password</label><input id="password" name="password" type="password" className="input" autoComplete="current-password" required /></div>
-        {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{error}</p>}
+        {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950 dark:text-rose-300">{error}</p>}
         <button className="btn-primary w-full" disabled={busy}>{busy && <Spinner />} Log in</button>
       </form>
     </AuthCard>

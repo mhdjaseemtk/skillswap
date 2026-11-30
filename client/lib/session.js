@@ -3,6 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { API_URL, api, getToken, setToken } from './api';
+import { pollSocket } from './poll';
+
+// 'poll' on serverless hosts such as Vercel, where live sockets are not available.
+const REALTIME = process.env.NEXT_PUBLIC_REALTIME || 'socket';
 
 const Ctx = createContext(null);
 export const useSession = () => useContext(Ctx);
@@ -38,7 +42,7 @@ export function SessionProvider({ children }) {
   useEffect(() => {
     if (!user) return undefined;
     refreshCounts();
-    const s = io(API_URL, { auth: { token: getToken() } });
+    const s = REALTIME === 'poll' ? pollSocket() : io(API_URL, { auth: { token: getToken() } });
     s.on('request', r => {
       refreshCounts();
       if (r.owner.id === user.id && r.status === 'pending') toast(`@${r.requester.handle} asked for "${r.resource.title}"`);
@@ -58,10 +62,10 @@ export function SessionProvider({ children }) {
       {children}
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex flex-col items-center gap-2 px-4 md:bottom-6">
         {toasts.map(t => (
-          <div key={t.id} className={`pointer-events-auto max-w-md rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg ring-1 ${
+          <div key={t.id} className={`pointer-events-auto max-w-md rounded-lg px-4 py-2.5 text-sm font-medium ring-1 ${
             t.tone === 'error' ? 'bg-rose-600 text-white ring-rose-700'
-              : t.tone === 'success' ? 'bg-emerald-600 text-white ring-emerald-700'
-                : 'bg-slate-900 text-white ring-slate-800 dark:bg-white dark:text-slate-900'}`}>{t.text}</div>
+              : t.tone === 'success' ? 'bg-brand-600 text-white ring-brand-700'
+                : 'bg-slate-950 text-white ring-slate-800 dark:bg-white dark:text-slate-950'}`}>{t.text}</div>
         ))}
       </div>
     </Ctx.Provider>

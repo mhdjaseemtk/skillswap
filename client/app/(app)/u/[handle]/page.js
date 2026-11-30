@@ -28,10 +28,10 @@ export default function ProfilePage({ params }) {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <section className="card overflow-hidden">
-        <div className="h-24 bg-gradient-to-r from-brand-500 via-violet-500 to-fuchsia-500" />
+        <div className="h-24 border-b border-slate-200 bg-slate-50 bg-[radial-gradient(var(--color-slate-300)_1px,transparent_1px)] [background-size:14px_14px] dark:border-slate-800 dark:bg-slate-900 dark:bg-[radial-gradient(var(--color-slate-700)_1px,transparent_1px)]" />
         <div className="px-5 pb-5">
           <div className="-mt-10 flex items-end justify-between gap-3">
-            <span className="rounded-full ring-4 ring-white dark:ring-slate-900"><Avatar user={profile} size={80} /></span>
+            <span className="rounded-full ring-4 ring-white dark:ring-slate-950"><Avatar user={profile} size={80} /></span>
             {mine
               ? <button onClick={() => setEditing(e => !e)} className="btn-ghost"><Pencil size={15} /> Edit profile</button>
               : <Link href={`/chat?with=${profile.id}`} className="btn-primary"><MessageCircle size={16} /> Message</Link>}
@@ -44,18 +44,18 @@ export default function ProfilePage({ params }) {
             </form>
           ) : (
             <div className="mt-3">
-              <h1 className="text-2xl font-bold tracking-tight">{profile.name}</h1>
-              <p className="text-sm text-slate-500">@{profile.handle}</p>
+              <h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
+              <p className="font-mono text-xs text-slate-500">@{profile.handle}</p>
               {profile.bio && <p className="mt-2 text-slate-600 dark:text-slate-300">{profile.bio}</p>}
             </div>
           )}
-          <dl className="mt-4 flex gap-6 text-sm">
-            <div><dt className="text-slate-500">Skills</dt><dd className="text-lg font-semibold">{profile.skills.length}</dd></div>
-            <div><dt className="text-slate-500">People taught</dt><dd className="text-lg font-semibold">{taught}</dd></div>
+          <dl className="mt-5 flex gap-8 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
+            <div><dt className="meta">Skills</dt><dd className="text-lg font-semibold">{profile.skills.length}</dd></div>
+            <div><dt className="meta">People taught</dt><dd className="text-lg font-semibold">{taught}</dd></div>
           </dl>
         </div>
       </section>
-      <h2 className="text-lg font-semibold">Skills</h2>
+      <h2 className="meta">Skills</h2>
       {profile.skills.length === 0
         ? <Empty icon={Sparkles} title="No skills yet">{mine ? <Link className="text-brand-600 hover:underline" href="/skills">Add your first skill</Link> : 'Check back later.'}</Empty>
         : <div className="space-y-4">{profile.skills.map(s => <SkillCard key={s.id} skill={s} viewerId={user.id} onChange={load} showOwner={false} />)}</div>}

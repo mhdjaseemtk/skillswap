@@ -35,7 +35,7 @@ export default function MySkillsPage() {
       }} />}
 
       {pick && (
-        <div className="card mb-6 border-brand-200 p-5 dark:border-brand-500/30">
+        <div className="card mb-6 border-brand-300 p-5 dark:border-brand-700">
           <p className="flex items-center gap-2 font-semibold"><GitBranch size={18} className="text-brand-600" /> Who taught you {pick.skill.name}?</p>
           <p className="mt-1 text-sm text-slate-500">You had access to materials from more than one person. Pick the one you learned from.</p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -96,7 +96,7 @@ function AddSkillForm({ onAdded }) {
         <div className="flex flex-wrap gap-2">
           {cats.map(c => (
             <button type="button" key={c.id} onClick={() => setCategory(c.id)} className={`rounded-full border px-3 py-1 text-sm transition ${
-              category === c.id ? 'border-brand-500 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}>{c.name}</button>
+              category === c.id ? 'border-slate-950 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}>{c.name}</button>
           ))}
           <span className="flex items-center gap-1">
             <input value={newCat} onChange={e => setNewCat(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCategory(); } }}
@@ -107,7 +107,7 @@ function AddSkillForm({ onAdded }) {
       </div>
       <div><label className="label" htmlFor="description">Description <span className="font-normal text-slate-400">(optional)</span></label>
         <textarea id="description" name="description" rows={2} className="input" placeholder="What you can teach, or how far you have got" maxLength={1000} /></div>
-      <p className="flex items-start gap-2 rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-400">
+      <p className="flex items-start gap-2 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-700 dark:bg-brand-500/10 dark:text-brand-400">
         <GitBranch size={16} className="mt-0.5 shrink-0" /> If you got access to someone&apos;s materials for this skill on SkillSwap, they are credited as your teacher automatically.
       </p>
       <div className="flex justify-end"><button className="btn-primary px-6" disabled={busy}>{busy && <Spinner />} Save skill</button></div>

@@ -31,9 +31,9 @@ export default function RequestsPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Requests" subtitle="Approve who can open your materials, and track what you asked for." />
-      <div className="mb-5 inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
+      <div className="mb-5 inline-flex rounded-lg border border-slate-200 p-1 dark:border-slate-800">
         {[['incoming', `To you${pending ? ` (${pending})` : ''}`], ['outgoing', 'Sent by you']].map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-1.5 text-sm font-medium transition ${tab === k ? 'bg-white shadow-sm dark:bg-slate-800' : 'text-slate-500'}`}>{label}</button>
+          <button key={k} onClick={() => setTab(k)} className={`rounded-md px-4 py-1.5 text-sm font-medium transition ${tab === k ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950' : 'text-slate-500 hover:text-slate-900'}`}>{label}</button>
         ))}
       </div>
       {list.length === 0 ? (
@@ -56,7 +56,7 @@ export default function RequestsPage() {
                     {r.skill && <> in <Link href={`/skills/${r.skill.id}`} className="text-brand-600 hover:underline">{r.skill.name}</Link></>}
                   </p>
                   {r.message && <p className="mt-1.5 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">“{r.message}”</p>}
-                  <p className="mt-1.5 text-xs text-slate-500">{timeAgo(r.createdAt)}</p>
+                  <p className="mt-1.5 font-mono text-[11px] text-slate-500">{timeAgo(r.createdAt)}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge tone={r.status}>{r.status}</Badge>
