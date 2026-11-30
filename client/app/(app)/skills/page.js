@@ -24,7 +24,7 @@ export default function MySkillsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="w-full">
       <PageHeader title="My skills" subtitle="What you know, and the materials you share."
         action={<button onClick={() => setOpen(o => !o)} className="btn-primary">{open ? <X size={16} /> : <Plus size={16} />} {open ? 'Close' : 'Add a skill'}</button>} />
 

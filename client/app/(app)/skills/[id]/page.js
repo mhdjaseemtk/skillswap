@@ -35,7 +35,7 @@ export default function SkillPage({ params }) {
 
   const chain = [...skill.ancestors].reverse();
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="w-full space-y-6">
       <button onClick={() => history.back()} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft size={16} /> Back</button>
       <SkillCard skill={skill} viewerId={user.id} onChange={load} />
 

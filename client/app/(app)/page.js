@@ -47,8 +47,8 @@ export default function FeedPage() {
   }
 
   return (
-    <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="mx-auto w-full max-w-2xl">
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="w-full min-w-0">
         <div className="mb-6">
           <p className="meta">Feed</p>
           <h1 className="mt-1 text-[26px] font-semibold tracking-tight">What people are learning</h1>

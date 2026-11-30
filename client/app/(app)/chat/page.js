@@ -32,7 +32,7 @@ function Chat() {
     ...people.filter(p => !convos.some(c => c.user.id === p.id))];
 
   return (
-    <div className="mx-auto grid h-[calc(100vh-11rem)] max-w-5xl gap-4 md:h-[calc(100vh-8.5rem)] md:grid-cols-[280px_1fr]">
+    <div className="grid h-[calc(100vh-11rem)] w-full gap-4 md:h-[calc(100vh-8.5rem)] md:grid-cols-[280px_1fr]">
       <aside className={`card flex min-h-0 flex-col ${withId ? 'hidden md:flex' : 'flex'}`}>
         <h1 className="border-b border-slate-100 px-4 py-3 text-base font-semibold dark:border-slate-800">Chats</h1>
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">

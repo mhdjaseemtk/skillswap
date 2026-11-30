@@ -26,7 +26,7 @@ export default function ProfilePage({ params }) {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="w-full space-y-6">
       <section className="card overflow-hidden">
         <div className="h-24 border-b border-slate-200 bg-slate-50 bg-[radial-gradient(var(--color-slate-300)_1px,transparent_1px)] [background-size:14px_14px] dark:border-slate-800 dark:bg-slate-900 dark:bg-[radial-gradient(var(--color-slate-700)_1px,transparent_1px)]" />
         <div className="px-5 pb-5">
