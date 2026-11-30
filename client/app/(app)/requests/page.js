@@ -29,7 +29,7 @@ export default function RequestsPage() {
   const pending = data.incoming.filter(r => r.status === 'pending').length;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="w-full">
       <PageHeader title="Requests" subtitle="Approve who can open your materials, and track what you asked for." />
       <div className="mb-5 inline-flex rounded-lg border border-slate-200 p-1 dark:border-slate-800">
         {[['incoming', `To you${pending ? ` (${pending})` : ''}`], ['outgoing', 'Sent by you']].map(([k, label]) => (

@@ -17,7 +17,7 @@ const NAV = [
 
 export function Logo({ className = '' }) {
   return (
-    <Link href="/" className={`flex items-center gap-2.5 text-[17px] font-semibold tracking-tight ${className}`}>
+    <Link href="/" className={`flex shrink-0 items-center gap-2.5 text-[17px] font-semibold tracking-tight ${className}`}>
       <span className="grid h-7 w-7 place-items-center rounded-lg bg-slate-950 text-white dark:bg-white dark:text-slate-950"><ArrowLeftRight size={15} strokeWidth={2.25} /></span>
       SkillSwap
     </Link>
@@ -38,8 +38,8 @@ export default function AppShell({ children }) {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
-        <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-4 px-4 md:px-6">
-          <Logo className="md:w-52" />
+        <div className="flex h-16 w-full items-center gap-6 px-4 md:px-6">
+          <Logo className="md:w-56" />
           <Link href="/explore" className="hidden h-10 max-w-md flex-1 items-center gap-2.5 rounded-lg bg-slate-100 px-3.5 text-sm text-slate-500 transition hover:bg-slate-200/70 sm:flex dark:bg-slate-900 dark:hover:bg-slate-800">
             <Search size={16} /> Search skills, people or materials
           </Link>
@@ -56,8 +56,8 @@ export default function AppShell({ children }) {
         </div>
       </header>
 
-      <div className="mx-auto flex max-w-[1240px] gap-8 px-4 md:px-6">
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-52 shrink-0 flex-col py-6 md:flex">
+      <div className="flex w-full gap-6 px-4 md:px-6">
+        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-56 shrink-0 flex-col py-6 md:flex">
           <p className="meta mb-3 px-3">Menu</p>
           <nav className="flex flex-col gap-0.5">
             {NAV.map(({ href, label, icon: Icon, count }) => (

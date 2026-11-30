@@ -29,7 +29,7 @@ export default function ExplorePage() {
   }, [user.id]);
 
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="w-full">
       <PageHeader title="Explore" subtitle="Find people to learn from and request their materials." />
       <div className="grid gap-6 lg:grid-cols-[1fr_280px]">
         <div>
