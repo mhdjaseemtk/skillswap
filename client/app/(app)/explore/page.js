@@ -40,15 +40,15 @@ export default function ExplorePage() {
           <div className="mb-5 flex flex-wrap gap-2">
             {[{ id: '', name: 'All' }, ...cats].map(c => (
               <button key={c.id} onClick={() => setCategory(c.id)} className={`rounded-full px-3 py-1 text-sm font-medium transition ${
-                category === c.id ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-slate-300 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700'}`}>{c.name}</button>
+                category === c.id ? 'bg-slate-950 text-white dark:bg-white dark:text-slate-950' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-slate-400 dark:bg-slate-950 dark:text-slate-300 dark:ring-slate-800'}`}>{c.name}</button>
             ))}
           </div>
           {!skills ? <PageLoader /> : skills.length === 0
             ? <Empty icon={SearchX} title="No skills found">Try another search or category.</Empty>
             : <div className="space-y-4">{skills.map(s => <SkillCard key={s.id} skill={s} viewerId={user.id} onChange={load} />)}</div>}
         </div>
-        <aside className="card h-fit p-5 lg:sticky lg:top-6">
-          <h2 className="mb-3 font-semibold">People</h2>
+        <aside className="card h-fit p-5 lg:sticky lg:top-24">
+          <h2 className="meta mb-4">People</h2>
           {people.length === 0 ? <p className="text-sm text-slate-500">No one else yet.</p> : (
             <ul className="space-y-3">
               {people.map(p => (
@@ -56,7 +56,7 @@ export default function ExplorePage() {
                   <Link href={`/u/${p.handle}`}><Avatar user={p} size={36} /></Link>
                   <Link href={`/u/${p.handle}`} className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold hover:underline">{p.name}</span>
-                    <span className="block text-xs text-slate-500">{p.skillCount} skill{p.skillCount === 1 ? '' : 's'}</span>
+                    <span className="block font-mono text-[11px] text-slate-500">{p.skillCount} skill{p.skillCount === 1 ? '' : 's'}</span>
                   </Link>
                   <Link href={`/chat?with=${p.id}`} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-brand-600 dark:hover:bg-slate-800" aria-label={`Message ${p.name}`}><MessageCircle size={18} /></Link>
                 </li>

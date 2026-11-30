@@ -1,34 +1,40 @@
 'use client';
-import Link from 'next/link';
 import { GitBranch, Inbox, MessageCircle, Sparkles } from 'lucide-react';
+import { Logo } from './AppShell';
+import ThemeSwitch from './ThemeSwitch';
 
 const POINTS = [
-  { icon: Sparkles, text: 'List your skills and share PDFs, videos and audio' },
-  { icon: Inbox, text: 'Request access to materials, owners approve' },
-  { icon: MessageCircle, text: 'Chat live, with voice notes turned into text' },
-  { icon: GitBranch, text: 'Every skill you learn credits your teacher' },
+  { icon: Sparkles, title: 'Skills and materials', text: 'List what you know and share PDFs, videos and audio.' },
+  { icon: Inbox, title: 'Access on request', text: 'People ask for your materials. You approve who sees them.' },
+  { icon: MessageCircle, title: 'Chat and voice notes', text: 'Talk live. Voice notes are turned into text.' },
+  { icon: GitBranch, title: 'Skill lineage', text: 'Every skill you learn credits the person who taught you.' },
 ];
 
 export default function AuthCard({ title, subtitle, children, footer }) {
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-gradient-to-br from-brand-600 via-brand-700 to-indigo-900 p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <Link href="/" className="flex items-center gap-2 text-xl font-bold"><span className="rounded-xl bg-white/15 p-1.5"><Sparkles size={18} /></span> SkillSwap</Link>
+    <div className="grid min-h-screen lg:grid-cols-[1fr_1.05fr]">
+      <div className="hidden flex-col justify-between border-r border-slate-200 bg-slate-50 p-12 lg:flex dark:border-slate-800 dark:bg-slate-900">
+        <Logo />
         <div>
-          <h2 className="max-w-md text-4xl font-bold leading-tight tracking-tight">Learn from people. Credit them for it.</h2>
-          <ul className="mt-8 space-y-4">
-            {POINTS.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-center gap-3 text-brand-100"><span className="rounded-lg bg-white/10 p-2"><Icon size={18} /></span>{text}</li>
+          <p className="meta">A skill-sharing network</p>
+          <h2 className="mt-3 max-w-md text-4xl font-semibold leading-[1.1] tracking-tight text-balance">Learn from people. Credit them for it.</h2>
+          <ul className="mt-10 grid max-w-lg gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-800">
+            {POINTS.map(({ icon: Icon, title: t, text }) => (
+              <li key={t} className="bg-white p-5 dark:bg-slate-950">
+                <Icon size={18} strokeWidth={1.75} className="text-brand-600 dark:text-brand-400" />
+                <p className="mt-3 text-sm font-medium">{t}</p>
+                <p className="mt-1 text-sm text-slate-500">{text}</p>
+              </li>
             ))}
           </ul>
         </div>
-        <p className="text-sm text-brand-200">A skill-sharing network</p>
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
+        <p className="font-mono text-[11px] text-slate-400">Teacher → learner → learner</p>
       </div>
-      <div className="flex items-center justify-center px-4 py-12">
+      <div className="relative flex items-center justify-center px-4 py-12">
+        <ThemeSwitch compact className="absolute right-4 top-4" />
         <div className="w-full max-w-sm">
-          <div className="mb-8 lg:hidden"><span className="flex items-center gap-2 text-xl font-bold"><span className="rounded-xl bg-brand-600 p-1.5 text-white"><Sparkles size={18} /></span> SkillSwap</span></div>
-          <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
+          <div className="mb-10 lg:hidden"><Logo /></div>
+          <h1 className="text-[26px] font-semibold tracking-tight">{title}</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>
           <div className="mt-8">{children}</div>
           <p className="mt-6 text-center text-sm text-slate-500">{footer}</p>

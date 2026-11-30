@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { Readable } from 'node:stream';
-import { AccessRequest, Post, Resource, Skill, User } from '../models/index.js';
+import { AccessRequest, Event, Post, Resource, Skill, User } from '../models/index.js';
 import { countLearners, learnerTree } from './lineage.js';
 
 export const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB ?? 50);
@@ -62,18 +62,35 @@ export async function streamFile(res, fileId, mime) {
 export const deleteFile = fileId => bucket().delete(fileId).catch(() => {});
 
 // ---------- real-time ----------
+// With a long-running server, events go out over Socket.IO. On serverless hosts
+// (Vercel) there is no socket, so events are stored briefly in MongoDB and the
+// browser polls GET /api/events.
 let io = null;
+let storeEvents = false;
 export const setIo = server => { io = server; };
-export const emitTo = (userIds, event, data) => {
-  if (!io) return;
-  for (const u of userIds) io.to(`user:${u}`).emit(event, data);
-};
-export const emitAll = (event, data) => io?.emit(event, data);
+export const useEventStore = on => { storeEvents = on; };
+export async function emitTo(userIds, event, data) {
+  if (io) { for (const u of userIds) io.to(`user:${u}`).emit(event, data); return; }
+  if (storeEvents) await Event.insertMany(userIds.map(u => ({ to: u, event, data }))).catch(() => {});
+}
+export async function emitAll(event, data) {
+  if (io) { io.emit(event, data); return; }
+  if (storeEvents) await Event.create({ to: null, event, data }).catch(() => {});
+}
+export async function pollEvents(userId, after) {
+  const mine = { $or: [{ to: userId }, { to: null }] };
+  if (!isId(after)) {
+    const last = await Event.findOne(mine).sort({ _id: -1 }).select('_id').lean();
+    return { cursor: last ? String(last._id) : String(new mongoose.Types.ObjectId()), events: [] };
+  }
+  const events = await Event.find({ ...mine, _id: { $gt: after } }).sort({ _id: 1 }).limit(100).lean();
+  return { cursor: events.length ? String(events.at(-1)._id) : after, events: events.map(e => ({ event: e.event, data: e.data })) };
+}
 
 export async function addPost(authorId, kind, body, skillId = null) {
   const post = await Post.create({ author: authorId, kind, body, skill: skillId });
   const view = await postView(post._id);
-  emitAll('post', view);
+  await emitAll('post', view);
   return view;
 }
 export async function postView(id) {

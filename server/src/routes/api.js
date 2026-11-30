@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import { AccessRequest, Category, Message, Post, Resource, Skill, User } from '../models/index.js';
 import * as lineage from '../lib/lineage.js';
 import {
-  addPost, canOpen, deleteFile, emitTo, fail, h, isId, messageView, postView, readFileLink, requestView,
+  addPost, pollEvents, canOpen, deleteFile, emitTo, fail, h, isId, messageView, postView, readFileLink, requestView,
   requireAuth, resourceView, saveFile, signFileLink, signToken, skillView, streamFile, upload,
 } from '../lib/core.js';
 
@@ -210,7 +210,7 @@ r.post('/resources/:id/requests', h(async (req, res) => {
   }
   const request = await AccessRequest.create({ resource: resource._id, requester: req.user._id, owner: resource.owner, message: str(req.body.message, 500) });
   const view = await requestView(request._id);
-  emitTo([String(resource.owner)], 'request', view);
+  await emitTo([String(resource.owner)], 'request', view);
   res.status(201).json(view);
 }));
 
@@ -233,7 +233,7 @@ r.post('/requests/:id/decide', h(async (req, res) => {
   request.decidedAt = new Date();
   await request.save();
   const view = await requestView(request._id);
-  emitTo([String(request.requester), String(request.owner)], 'request', view);
+  await emitTo([String(request.requester), String(request.owner)], 'request', view);
   res.json(view);
 }));
 
@@ -273,6 +273,18 @@ r.get('/messages/:userId', h(async (req, res) => {
 
 // Text: JSON { body }. Voice note: multipart with "audio" file and optional "transcript"
 // (the browser transcribes while the user speaks).
+// Typing indicator over plain HTTP (used when live sockets are off, e.g. on Vercel).
+r.post('/typing', requireAuth, h(async (req, res) => {
+  const to = req.body?.to;
+  if (isId(to)) await emitTo([String(to)], 'typing', { from: req.user.id });
+  res.status(204).end();
+}));
+
+// Events since a cursor, for clients that poll instead of holding a socket.
+r.get('/events', requireAuth, h(async (req, res) => {
+  res.json(await pollEvents(req.user.id, req.query.after));
+}));
+
 r.post('/messages/:userId', upload.single('audio'), h(async (req, res) => {
   const to = needId(req.params.userId, 'user');
   if (String(to) === req.user.id) fail(400, 'You cannot message yourself');
@@ -286,7 +298,7 @@ r.post('/messages/:userId', upload.single('audio'), h(async (req, res) => {
   } else if (!doc.body) fail(400, 'Write a message first');
   const m = await Message.create(doc);
   const view = messageView(m);
-  emitTo([req.user.id, String(to)], 'message', { ...view, fromUser: req.user.toPublic() });
+  await emitTo([req.user.id, String(to)], 'message', { ...view, fromUser: req.user.toPublic() });
   res.status(201).json(view);
 }));
 
@@ -308,7 +320,7 @@ async function announceSkill(user, skill) {
   const [instructor, root] = await Promise.all([User.findById(skill.lineage.instructor), User.findById(skill.lineage.rootInstructor)]);
   const originally = root && !root._id.equals(instructor._id) ? ` (originally from @${root.handle})` : '';
   await addPost(user._id, 'lineage', `@${user.handle} learned ${skill.name} from @${instructor.handle}${originally}`, skill._id);
-  emitTo([instructor.id], 'notice', { text: `@${user.handle} added ${skill.name} and credited you` });
+  await emitTo([instructor.id], 'notice', { text: `@${user.handle} added ${skill.name} and credited you` });
 }
 
 function escapeRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }

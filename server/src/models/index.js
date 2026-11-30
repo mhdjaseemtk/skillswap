@@ -85,3 +85,12 @@ export const Message = model('Message', new Schema({
   transcriptStatus: { type: String, enum: ['done', 'failed', null], default: null },
   readAt: Date,
 }, opts));
+
+// ---------- Real-time events for polling clients (kept for one hour) ----------
+const EventSchema = new Schema({
+  to: { type: Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+  event: { type: String, required: true },
+  data: Schema.Types.Mixed,
+  createdAt: { type: Date, default: Date.now, expires: 3600 },
+});
+export const Event = model('Event', EventSchema);

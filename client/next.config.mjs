@@ -1,2 +1,3 @@
 /** @type {import('next').NextConfig} */
-export default { output: 'standalone' };
+// Standalone output is for the Docker image; Vercel builds its own output.
+export default process.env.VERCEL ? {} : { output: 'standalone' };

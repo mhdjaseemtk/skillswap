@@ -7,9 +7,9 @@ import jwt from 'jsonwebtoken';
 import { Server } from 'socket.io';
 import multer from 'multer';
 import api from './routes/api.js';
-import { HttpError, MAX_UPLOAD_MB, setIo } from './lib/core.js';
+import { HttpError, MAX_UPLOAD_MB, setIo, useEventStore } from './lib/core.js';
 
-export function createServer() {
+export function createServer({ realtime = 'socket' } = {}) {
   const origins = (process.env.CLIENT_ORIGIN ?? 'http://localhost:3000').split(',').map(s => s.trim());
   const app = express();
   app.set('trust proxy', 1);
@@ -36,6 +36,12 @@ export function createServer() {
     res.status(500).json({ error: 'Something went wrong' });
   });
 
+  if (realtime !== 'socket') {
+    setIo(null);
+    useEventStore(true);
+    return { app, server: null, io: null };
+  }
+  useEventStore(false);
   const server = http.createServer(app);
   const io = new Server(server, { cors: { origin: origins } });
   io.use((socket, next) => {

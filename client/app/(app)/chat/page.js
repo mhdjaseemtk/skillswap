@@ -32,19 +32,19 @@ function Chat() {
     ...people.filter(p => !convos.some(c => c.user.id === p.id))];
 
   return (
-    <div className="mx-auto grid h-[calc(100vh-9rem)] max-w-5xl gap-4 md:h-[calc(100vh-4rem)] md:grid-cols-[280px_1fr]">
+    <div className="mx-auto grid h-[calc(100vh-11rem)] max-w-5xl gap-4 md:h-[calc(100vh-8.5rem)] md:grid-cols-[280px_1fr]">
       <aside className={`card flex min-h-0 flex-col ${withId ? 'hidden md:flex' : 'flex'}`}>
-        <h1 className="border-b border-slate-100 px-4 py-3 text-lg font-bold dark:border-slate-800">Chats</h1>
+        <h1 className="border-b border-slate-100 px-4 py-3 text-base font-semibold dark:border-slate-800">Chats</h1>
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
           {listed.map(p => (
             <li key={p.id}>
               <button onClick={() => router.push(`/chat?with=${p.id}`)} className={`flex w-full items-center gap-3 rounded-xl p-2.5 text-left transition ${
-                p.id === withId ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+                p.id === withId ? 'bg-slate-100 dark:bg-slate-900' : 'hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
                 <Avatar user={p} size={40} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold">{p.name}</span>
                     {p.last && <span className="shrink-0 text-[11px] text-slate-400">{timeAgo(p.last.createdAt)}</span>}</span>
-                  <span className="block truncate text-xs text-slate-500">{p.last ? (p.last.hasAudio ? '🎙 Voice note' : p.last.body) : `@${p.handle}`}</span>
+                  <span className="block truncate text-xs text-slate-500">{p.last ? (p.last.hasAudio ? 'Voice note' : p.last.body) : `@${p.handle}`}</span>
                 </span>
                 {p.unread > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">{p.unread}</span>}
               </button>
@@ -146,15 +146,15 @@ function Conversation({ other, onSent }) {
         <Link href={`/u/${other.handle}`} className="min-w-0"><span className="block truncate font-semibold hover:underline">{other.name}</span>
           <span className="block text-xs text-slate-500">{typing ? <span className="text-brand-600">typing...</span> : `@${other.handle}`}</span></Link>
       </header>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-slate-50/50 p-4 dark:bg-slate-950/30">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-slate-50 p-4 dark:bg-slate-900/40">
         {!msgs ? <PageLoader /> : msgs.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Say hello to {other.name}.</p>
           : msgs.map(m => <Bubble key={m.id} m={m} mine={m.from === user.id} />)}
-        {typing && <div className="w-16 rounded-2xl bg-white px-4 py-3 shadow-sm dark:bg-slate-800"><span className="flex gap-1">{[0, 1, 2].map(i => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}</span></div>}
+        {typing && <div className="w-16 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900"><span className="flex gap-1">{[0, 1, 2].map(i => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}</span></div>}
         <div ref={bottom} />
       </div>
       {rec ? (
         <div className="border-t border-slate-100 p-3 dark:border-slate-800">
-          <div className="flex items-center gap-3 rounded-2xl bg-rose-50 px-4 py-3 dark:bg-rose-950/40">
+          <div className="flex items-center gap-3 rounded-xl bg-rose-50 px-4 py-3 dark:bg-rose-950/40">
             <span className="relative flex h-3 w-3"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-400 opacity-75" /><span className="relative inline-flex h-3 w-3 rounded-full bg-rose-500" /></span>
             <span className="font-mono text-sm text-rose-700 dark:text-rose-300">{Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}</span>
             <span className="min-w-0 flex-1 truncate text-sm italic text-slate-600 dark:text-slate-300">{live || (SR ? 'Listening... your words appear here' : 'Recording (this browser cannot turn speech into text)')}</span>
@@ -165,7 +165,7 @@ function Conversation({ other, onSent }) {
         <form onSubmit={sendText} className="flex items-center gap-2 border-t border-slate-100 p-3 dark:border-slate-800">
           <input value={text} onChange={e => { setText(e.target.value); socket?.emit('typing', { to: other.id }); }} className="input rounded-full" placeholder="Write a message" aria-label="Message" maxLength={4000} />
           {text.trim()
-            ? <button className="rounded-full bg-brand-600 p-2.5 text-white hover:bg-brand-700" aria-label="Send"><Send size={18} /></button>
+            ? <button className="rounded-full bg-slate-950 p-2.5 text-white hover:bg-slate-700 dark:bg-white dark:text-slate-950" aria-label="Send"><Send size={18} /></button>
             : <button type="button" onClick={startRecording} disabled={sending} className="rounded-full bg-brand-600 p-2.5 text-white hover:bg-brand-700 disabled:opacity-50" aria-label="Record a voice note" title="Record a voice note">{sending ? <Spinner /> : <Mic size={18} />}</button>}
         </form>
       )}
@@ -181,15 +181,15 @@ function Bubble({ m, mine }) {
   }
   return (
     <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-      <div className={`max-w-[78%] rounded-2xl px-3.5 py-2 shadow-sm ${mine ? 'rounded-br-md bg-brand-600 text-white' : 'rounded-bl-md bg-white dark:bg-slate-800'}`}>
+      <div className={`max-w-[78%] rounded-xl px-3.5 py-2 ${mine ? 'rounded-br-sm bg-slate-950 text-white dark:bg-white dark:text-slate-950' : 'rounded-bl-sm border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'}`}>
         {m.hasAudio ? (
           <div className="space-y-1.5 py-0.5">
             {src ? <audio src={src} controls autoPlay className="h-9 w-56 max-w-full" />
-              : <button onClick={loadAudio} className={`flex items-center gap-2 text-sm font-medium ${mine ? 'text-white' : 'text-brand-600'}`}><span className={`rounded-full p-1.5 ${mine ? 'bg-white/20' : 'bg-brand-50 dark:bg-brand-500/10'}`}><Play size={14} /></span> Voice note</button>}
-            <p className={`text-sm italic ${mine ? 'text-brand-100' : 'text-slate-600 dark:text-slate-300'}`}>{m.transcript ? `“${m.transcript}”` : 'No transcript available'}</p>
+              : <button onClick={loadAudio} className={`flex items-center gap-2 text-sm font-medium ${mine ? '' : 'text-brand-600'}`}><span className={`rounded-full p-1.5 ${mine ? 'bg-white/20 dark:bg-slate-950/10' : 'bg-brand-50 dark:bg-brand-500/10'}`}><Play size={14} /></span> Voice note</button>}
+            <p className={`text-sm italic ${mine ? 'opacity-75' : 'text-slate-600 dark:text-slate-300'}`}>{m.transcript ? `“${m.transcript}”` : 'No transcript available'}</p>
           </div>
         ) : <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{m.body}</p>}
-        <p className={`mt-0.5 text-right text-[10px] ${mine ? 'text-brand-200' : 'text-slate-400'}`}>{timeAgo(m.createdAt)}</p>
+        <p className={`mt-0.5 text-right text-[10px] ${mine ? 'opacity-60' : 'text-slate-400'}`}>{timeAgo(m.createdAt)}</p>
       </div>
     </div>
   );

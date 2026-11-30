@@ -43,9 +43,9 @@ export function ResourceRow({ resource: r, isOwner, onChange }) {
 
   const status = r.myRequest?.status;
   return (
-    <li className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+    <li className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
       <div className="flex items-center gap-3">
-        <span className="rounded-lg bg-slate-100 p-2 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><Icon size={18} /></span>
+        <span className="rounded-md border border-slate-200 p-2 text-slate-600 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-300"><Icon size={18} /></span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{r.title}</p>
           <p className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -88,7 +88,7 @@ export function SkillCard({ skill, viewerId, onChange, showOwner = true }) {
           </div>
           {showOwner && <p className="text-sm text-slate-500">by <Link className="hover:underline" href={`/u/${skill.owner.handle}`}>{skill.owner.name}</Link></p>}
         </div>
-        <Link href={`/skills/${skill.id}`} className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="See lineage">
+        <Link href={`/skills/${skill.id}`} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-mono text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="See lineage">
           <Users size={14} /> {skill.learnerCount} learner{skill.learnerCount === 1 ? '' : 's'}
         </Link>
       </div>
@@ -125,7 +125,7 @@ export function AddResourceForm({ skillId, onDone, onCancel }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50">
+    <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">Add learning material</p>
         <button type="button" onClick={onCancel} className="text-slate-400 hover:text-slate-700" aria-label="Cancel"><X size={18} /></button>
@@ -135,7 +135,7 @@ export function AddResourceForm({ skillId, onDone, onCancel }) {
           const Icon = KIND_ICON[k];
           return (
             <button type="button" key={k} onClick={() => setKind(k)} className={`flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-medium transition ${
-              kind === k ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/10 dark:text-brand-400' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}>
+              kind === k ? 'border-slate-950 bg-white text-slate-950 dark:border-white dark:bg-slate-950 dark:text-white' : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'}`}>
               <Icon size={18} /> {label}
             </button>
           );
@@ -144,8 +144,8 @@ export function AddResourceForm({ skillId, onDone, onCancel }) {
       <input name="title" className="input" placeholder="Title, e.g. Beginner exercises" required maxLength={120} />
       {kind === 'link'
         ? <input name="url" type="url" className="input" placeholder="https://..." required />
-        : <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
-            <Upload size={18} /><input name="file" type="file" accept={accept} required className="min-w-0 flex-1 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-brand-700" />
+        : <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
+            <Upload size={18} /><input name="file" type="file" accept={accept} required className="min-w-0 flex-1 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-950 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white" />
           </label>}
       <div className="flex flex-wrap items-center gap-3">
         <select name="access" className="input w-auto" defaultValue="on_request">
