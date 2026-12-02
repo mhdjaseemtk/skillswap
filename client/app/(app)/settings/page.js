@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, KeyRound, LogOut, Mail, Palette, Trash2, UserRound } from 'lucide-react';
+import { Camera, Check, Eye, KeyRound, LogOut, Mail, Palette, Trash2, UserRound } from 'lucide-react';
 import ThemeSwitch from '@/components/ThemeSwitch';
 import { Avatar, PageHeader, PageLoader, Spinner } from '@/components/ui';
 import { api, setToken } from '@/lib/api';
@@ -53,6 +53,7 @@ export default function SettingsPage() {
         <ProfileSection me={me} onSaved={saved} />
         <EmailSection me={me} onSaved={saved} />
         <PasswordSection />
+        <PresenceSection me={me} onSaved={saved} />
         <Section icon={Palette} title="Appearance" subtitle="Saved in this browser.">
           <ThemeSwitch className="max-w-sm" />
         </Section>
@@ -194,6 +195,31 @@ function DeleteSection({ me }) {
           <button className="btn shrink-0 bg-rose-600 text-white hover:bg-rose-700" disabled={busy}>{busy && <Spinner />} Delete forever</button>
         </form>
       ) : <button onClick={() => setOpen(true)} className="btn-danger"><Trash2 size={16} /> Delete my account</button>}
+    </Section>
+  );
+}
+
+function PresenceSection({ me, onSaved }) {
+  const { toast } = useSession();
+  const [busy, setBusy] = useState(false);
+  async function toggle() {
+    setBusy(true);
+    try { onSaved(await api('/me', { method: 'PATCH', body: { showPresence: !me.showPresence } }), me.showPresence ? 'Your status is hidden' : 'Your status is visible'); }
+    catch (err) { toast(err.message, 'error'); }
+    setBusy(false);
+  }
+  return (
+    <Section icon={Eye} title="Online status" subtitle="A green dot when you are active, and when you were last seen.">
+      <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-slate-200 px-4 py-3 dark:border-slate-800">
+        <span>
+          <span className="block text-sm font-medium">Show when I'm online</span>
+          <span className="block text-sm text-slate-500">{me.showPresence ? 'Others can see that you are online or when you were last active.' : 'Others see no status for you.'}</span>
+        </span>
+        <button type="button" role="switch" aria-checked={me.showPresence} onClick={toggle} disabled={busy}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition ${me.showPresence ? 'bg-slate-950 dark:bg-white' : 'bg-slate-300 dark:bg-slate-700'}`}>
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all dark:bg-slate-950 ${me.showPresence ? 'left-[22px]' : 'left-0.5'}`} />
+        </button>
+      </label>
     </Section>
   );
 }

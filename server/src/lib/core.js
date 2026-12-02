@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { Readable } from 'node:stream';
-import { AccessRequest, Event, Post, Resource, Skill, User, USER_BRIEF, avatarUrl } from '../models/index.js';
+import { AccessRequest, Event, Post, Resource, Skill, User, USER_BRIEF, avatarUrl, presence } from '../models/index.js';
 import { countLearners, learnerTree } from './lineage.js';
 
 export const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB ?? 50);
@@ -28,6 +28,12 @@ export const requireAuth = h(async (req, res, next) => {
   try { payload = jwt.verify(token, secret()); } catch { fail(401, 'Your session expired, please log in again'); }
   req.user = await User.findById(payload.sub);
   if (!req.user) fail(401, 'Account not found');
+  // Any signed-in request counts as activity; write at most every 30 seconds.
+  const now = Date.now();
+  if (!req.user.lastSeenAt || now - req.user.lastSeenAt > 30_000) {
+    req.user.lastSeenAt = new Date(now);
+    await User.updateOne({ _id: req.user._id }, { lastSeenAt: req.user.lastSeenAt });
+  }
   next();
 });
 
@@ -104,7 +110,7 @@ export async function postView(id, viewerId = null) {
 }
 
 // ---------- views ----------
-export const userBrief = u => (u && u._id ? { id: String(u._id), handle: u.handle, name: u.name, avatarUrl: avatarUrl(u) } : null);
+export const userBrief = u => (u && u._id ? { id: String(u._id), handle: u.handle, name: u.name, avatarUrl: avatarUrl(u), ...presence(u) } : null);
 
 export async function canOpen(resource, userId) {
   if (resource.access === 'public' || resource.owner.equals(userId)) return true;

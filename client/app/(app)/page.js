@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { FileText, MessageCircle, Mic, Newspaper } from 'lucide-react';
 import { PostCard } from '@/components/posts';
+import { usePresence } from '@/lib/presence';
 import { Avatar, Empty, PageLoader, Spinner } from '@/components/ui';
 import { api, timeAgo } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -91,6 +92,7 @@ function RightRail() {
     api('/conversations').then(c => setConvos(c.slice(0, 5))).catch(() => {});
     api('/users').then(us => setPeople(us.filter(u => u.id !== user.id).sort((a, b) => b.skillCount - a.skillCount).slice(0, 5))).catch(() => {});
   }, [user.id]);
+  const live = usePresence([...convos.map(c => c.user.id), ...people.map(p => p.id)]);
 
   return (
     <aside className="hidden space-y-6 xl:block">
@@ -104,7 +106,7 @@ function RightRail() {
             {convos.map(c => (
               <li key={c.user.id}>
                 <Link href={`/chat?with=${c.user.id}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-slate-50 dark:hover:bg-slate-900">
-                  <Avatar user={c.user} size={32} />
+                  <Avatar user={live(c.user)} size={32} />
                   <span className="min-w-0 flex-1">
                     <span className="flex justify-between gap-2 text-sm font-medium"><span className="truncate">{c.user.name}</span>{c.last && <span className="shrink-0 font-mono text-[11px] font-normal text-slate-400">{timeAgo(c.last.createdAt)}</span>}</span>
                     <span className={`flex items-center gap-1 truncate text-xs ${c.unread ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-500'}`}>
@@ -126,7 +128,7 @@ function RightRail() {
           <ul className="space-y-3">
             {people.map(p => (
               <li key={p.id} className="flex items-center gap-3">
-                <Link href={`/u/${p.handle}`}><Avatar user={p} size={32} /></Link>
+                <Link href={`/u/${p.handle}`}><Avatar user={live(p)} size={32} /></Link>
                 <Link href={`/u/${p.handle}`} className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium hover:underline">{p.name}</span>
                   <span className="block font-mono text-[11px] text-slate-500">{p.skillCount} skill{p.skillCount === 1 ? '' : 's'}</span>

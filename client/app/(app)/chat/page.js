@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Mic, MessageCircle, Play, Send, Square } from 'lucide-react';
-import { Avatar, Empty, PageLoader, Spinner } from '@/components/ui';
+import { Avatar, Empty, PageLoader, PresenceText, Spinner } from '@/components/ui';
+import { usePresence } from '@/lib/presence';
 import { api, fileUrl, timeAgo } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -26,10 +27,11 @@ function Chat() {
     return () => socket.off('message', loadConvos);
   }, [socket, loadConvos]);
 
+  const live = usePresence([...(convos ?? []).map(c => c.user.id), ...people.map(p => p.id)]);
   if (!convos) return <PageLoader />;
-  const other = people.find(p => p.id === withId) ?? convos.find(c => c.user.id === withId)?.user;
-  const listed = [...convos.map(c => ({ ...c.user, last: c.last, unread: c.unread })),
-    ...people.filter(p => !convos.some(c => c.user.id === p.id))];
+  const other = live(people.find(p => p.id === withId) ?? convos.find(c => c.user.id === withId)?.user);
+  const listed = [...convos.map(c => ({ ...live(c.user), last: c.last, unread: c.unread })),
+    ...people.filter(p => !convos.some(c => c.user.id === p.id)).map(live)];
 
   return (
     <div className="grid h-[calc(100vh-11rem)] w-full gap-4 md:h-[calc(100vh-8.5rem)] md:grid-cols-[280px_1fr]">
@@ -144,7 +146,7 @@ function Conversation({ other, onSent }) {
         <Link href="/chat" className="text-slate-500 md:hidden" aria-label="Back to chats"><ArrowLeft size={20} /></Link>
         <Avatar user={other} size={36} />
         <Link href={`/u/${other.handle}`} className="min-w-0"><span className="block truncate font-semibold hover:underline">{other.name}</span>
-          <span className="block text-xs text-slate-500">{typing ? <span className="text-brand-600">typing...</span> : `@${other.handle}`}</span></Link>
+          <span className="block text-xs text-slate-500">{typing ? <span className="text-brand-600">typing...</span> : <>@{other.handle}<PresenceText user={other} className="ml-2" /></>}</span></Link>
       </header>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-slate-50 p-4 dark:bg-slate-900/40">
         {!msgs ? <PageLoader /> : msgs.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Say hello to {other.name}.</p>

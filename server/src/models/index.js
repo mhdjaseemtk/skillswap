@@ -13,15 +13,23 @@ const UserSchema = new Schema({
   passwordHash: { type: String, required: true, select: false },
   bio: { type: String, default: '', maxlength: 400 },
   avatar: { type: Schema.Types.ObjectId, default: null }, // GridFS image
+  lastSeenAt: { type: Date, default: null },
+  showPresence: { type: Boolean, default: true }, // let others see online / last seen
 }, opts);
 
 // Public, cache-busting link to a profile photo (null when there is none).
 export const avatarUrl = u => (u?.avatar ? `/api/files/avatar/${u._id}?v=${u.avatar}` : null);
 // Fields to populate wherever a user is shown next to content.
-export const USER_BRIEF = 'handle name avatar';
+export const USER_BRIEF = 'handle name avatar lastSeenAt showPresence';
+
+// Online means active in the last 2 minutes. Hidden users show no status at all.
+export const ONLINE_MS = 2 * 60 * 1000;
+export const presence = u => (u?.showPresence === false
+  ? { online: null, lastSeenAt: null }
+  : { online: !!u?.lastSeenAt && Date.now() - new Date(u.lastSeenAt) < ONLINE_MS, lastSeenAt: u?.lastSeenAt ?? null });
 
 UserSchema.methods.toPublic = function toPublic() {
-  return { id: this.id, handle: this.handle, name: this.name, bio: this.bio, avatarUrl: avatarUrl(this), createdAt: this.createdAt };
+  return { id: this.id, handle: this.handle, name: this.name, bio: this.bio, avatarUrl: avatarUrl(this), ...presence(this), createdAt: this.createdAt };
 };
 export const User = model('User', UserSchema);
 

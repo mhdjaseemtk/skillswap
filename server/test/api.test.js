@@ -254,3 +254,17 @@ test('settings: delete account removes its content and keeps others working', as
   assert.ok(!(await as('asha').get('/api/conversations')).body.some(c => c.user.handle === 'gone'));
   assert.equal((await request(app).post('/api/auth/login').send({ login: 'gone', password: 'password123' })).status, 401);
 });
+
+test('presence: active users show online, hidden users show nothing', async () => {
+  await as('chen').post('/api/presence');
+  const list = (await as('asha').get('/api/users')).body;
+  assert.equal(list.find(x => x.handle === 'chen').online, true);
+  assert.ok(list.find(x => x.handle === 'chen').lastSeenAt);
+  const p = (await as('asha').get(`/api/presence?ids=${u.chen.id},${u.ben.id}`)).body;
+  assert.equal(p[u.chen.id].online, true);
+  assert.equal((await as('chen').patch('/api/me').send({ showPresence: false })).body.showPresence, false);
+  const hidden = (await as('asha').get('/api/users/chen')).body;
+  assert.equal(hidden.online, null);
+  assert.equal(hidden.lastSeenAt, null);
+  await as('chen').patch('/api/me').send({ showPresence: true });
+});

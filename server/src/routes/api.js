@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { AccessRequest, Category, Comment, Message, Post, Resource, Skill, User, USER_BRIEF } from '../models/index.js';
+import { AccessRequest, Category, Comment, Message, Post, Resource, Skill, User, USER_BRIEF, presence } from '../models/index.js';
 import * as lineage from '../lib/lineage.js';
 import {
   addPost, pollEvents, canOpen, deleteFile, emitAll, emitTo, fail, h, isId, messageView, postView, readFileLink, requestView,
@@ -67,10 +67,20 @@ r.get('/files/avatar/:userId', h(async (req, res) => {
 r.use(requireAuth);
 
 // ======================= Account settings =======================
-r.get('/me', h(async (req, res) => res.json({ ...req.user.toPublic(), email: req.user.email })));
+const meView = u => ({ ...u.toPublic(), email: u.email, showPresence: u.showPresence !== false });
+r.get('/me', h(async (req, res) => res.json(meView(req.user))));
+// Heartbeat from an open tab. requireAuth already stamped lastSeenAt.
+r.post('/presence', h(async (req, res) => res.status(204).end()));
+// Who of these users is online right now (for refreshing dots without reloading pages).
+r.get('/presence', h(async (req, res) => {
+  const ids = String(req.query.ids ?? '').split(',').filter(isId).slice(0, 200);
+  const users = await User.find({ _id: { $in: ids } }, 'lastSeenAt showPresence');
+  res.json(Object.fromEntries(users.map(u => [u.id, presence(u)])));
+}));
 r.patch('/me', h(async (req, res) => {
   if (req.body.name !== undefined) req.user.name = str(req.body.name, 60) || req.user.name;
   if (req.body.bio !== undefined) req.user.bio = str(req.body.bio, 400);
+  if (typeof req.body.showPresence === 'boolean') req.user.showPresence = req.body.showPresence;
   if (req.body.email !== undefined) {
     const email = str(req.body.email, 200).toLowerCase();
     if (!EMAIL_RE.test(email)) fail(400, 'Enter a valid email address');
@@ -78,7 +88,7 @@ r.patch('/me', h(async (req, res) => {
     req.user.email = email;
   }
   await req.user.save();
-  res.json({ ...req.user.toPublic(), email: req.user.email });
+  res.json(meView(req.user));
 }));
 
 r.put('/me/avatar', upload.single('avatar'), h(async (req, res) => {
@@ -89,11 +99,11 @@ r.put('/me/avatar', upload.single('avatar'), h(async (req, res) => {
   req.user.avatar = await saveFile(req.file);
   await req.user.save();
   if (old) await deleteFile(old);
-  res.json({ ...req.user.toPublic(), email: req.user.email });
+  res.json(meView(req.user));
 }));
 r.delete('/me/avatar', h(async (req, res) => {
   if (req.user.avatar) { await deleteFile(req.user.avatar); req.user.avatar = null; await req.user.save(); }
-  res.json({ ...req.user.toPublic(), email: req.user.email });
+  res.json(meView(req.user));
 }));
 
 r.post('/me/password', h(async (req, res) => {

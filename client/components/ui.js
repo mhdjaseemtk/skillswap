@@ -2,21 +2,41 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, GitBranch, Loader2, MoreHorizontal } from 'lucide-react';
-import { fileUrl } from '@/lib/api';
+import { fileUrl, timeAgo } from '@/lib/api';
 
 // Muted, low-saturation avatar tones keep the page calm.
 const hueFor = s => [...(s ?? '')].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 360;
 
-export function Avatar({ user, size = 40 }) {
+// Shows the photo or initials, plus a green dot when the person is online.
+export function Avatar({ user, size = 40, status = true }) {
+  let face;
   if (user?.avatarUrl) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={fileUrl(user.avatarUrl)} alt="" width={size} height={size} className="shrink-0 rounded-full bg-slate-100 object-cover dark:bg-slate-800" style={{ width: size, height: size }} />;
+    face = <img src={fileUrl(user.avatarUrl)} alt="" width={size} height={size} className="shrink-0 rounded-full bg-slate-100 object-cover dark:bg-slate-800" style={{ width: size, height: size }} />;
+  } else {
+    const initials = (user?.name || user?.handle || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+    face = (
+      <span className="inline-flex shrink-0 items-center justify-center rounded-full font-medium text-white"
+        style={{ width: size, height: size, fontSize: size * 0.36, background: `hsl(${hueFor(user?.handle)} 14% 38%)` }} aria-hidden>{initials}</span>
+    );
   }
-  const initials = (user?.name || user?.handle || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  if (!status || !user?.online) return face;
+  const dot = Math.max(8, Math.round(size * 0.28));
   return (
-    <span className="inline-flex shrink-0 items-center justify-center rounded-full font-medium text-white"
-      style={{ width: size, height: size, fontSize: size * 0.36, background: `hsl(${hueFor(user?.handle)} 14% 38%)` }} aria-hidden>{initials}</span>
+    <span className="relative inline-flex shrink-0">
+      {face}
+      <span className="absolute bottom-0 right-0 rounded-full bg-brand-500 ring-2 ring-white dark:ring-slate-950" style={{ width: dot, height: dot }} title="Online" />
+      <span className="sr-only">Online</span>
+    </span>
   );
+}
+
+// "Online" in green, or "Last seen 5m ago". Nothing when the person hides it.
+export function PresenceText({ user, className = '' }) {
+  if (!user || user.online == null) return null;
+  if (user.online) return <span className={`inline-flex items-center gap-1.5 text-brand-600 dark:text-brand-400 ${className}`}><span className="h-1.5 w-1.5 rounded-full bg-brand-500" /> Online</span>;
+  if (!user.lastSeenAt) return <span className={`text-slate-500 ${className}`}>Offline</span>;
+  return <span className={`text-slate-500 ${className}`}>Last seen {timeAgo(user.lastSeenAt)}</span>;
 }
 
 export const UserLink = ({ user, className = '' }) => (

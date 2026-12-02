@@ -39,6 +39,17 @@ export function SessionProvider({ children }) {
     api('/me').then(setUser).catch(() => setUser(null));
   }, []);
 
+  // Heartbeat so others see you as online while a tab is open and visible.
+  const signedIn = !!user;
+  useEffect(() => {
+    if (!signedIn) return undefined;
+    const beat = () => { if (!document.hidden) api('/presence', { method: 'POST' }).catch(() => {}); };
+    beat();
+    const t = setInterval(beat, 60_000);
+    document.addEventListener('visibilitychange', beat);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', beat); };
+  }, [signedIn]);
+
   useEffect(() => {
     if (!user) return undefined;
     refreshCounts();
