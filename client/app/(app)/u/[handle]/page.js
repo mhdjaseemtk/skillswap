@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
-import { Check, MessageCircle, Pencil, Sparkles } from 'lucide-react';
+import { MessageCircle, Newspaper, Settings, Sparkles } from 'lucide-react';
+import { PostCard } from '@/components/posts';
 import { SkillCard } from '@/components/skills';
 import { Avatar, Empty, PageLoader } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -9,21 +10,20 @@ import { useSession } from '@/lib/session';
 
 export default function ProfilePage({ params }) {
   const { handle } = use(params);
-  const { user, setUser, toast } = useSession();
+  const { user, toast } = useSession();
   const [profile, setProfile] = useState(null);
-  const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState('skills');
+  const [posts, setPosts] = useState(null);
   const load = useCallback(() => api(`/users/${handle}`).then(setProfile).catch(e => toast(e.message, 'error')), [handle, toast]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (tab !== 'posts' || !profile) return;
+    api(`/feed?author=${profile.id}`).then(setPosts).catch(e => toast(e.message, 'error'));
+  }, [tab, profile, toast]);
   if (!profile) return <PageLoader />;
 
   const mine = profile.id === user.id;
   const taught = profile.skills.reduce((n, s) => n + s.learnerCount, 0);
-
-  async function save(e) {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.currentTarget));
-    try { const me = await api('/me', { method: 'PATCH', body }); setUser(me); setEditing(false); load(); } catch (err) { toast(err.message, 'error'); }
-  }
 
   return (
     <div className="w-full space-y-6">
@@ -33,30 +33,32 @@ export default function ProfilePage({ params }) {
           <div className="-mt-10 flex items-end justify-between gap-3">
             <span className="rounded-full ring-4 ring-white dark:ring-slate-950"><Avatar user={profile} size={80} /></span>
             {mine
-              ? <button onClick={() => setEditing(e => !e)} className="btn-ghost"><Pencil size={15} /> Edit profile</button>
+              ? <Link href="/settings" className="btn-ghost"><Settings size={15} /> Edit profile</Link>
               : <Link href={`/chat?with=${profile.id}`} className="btn-primary"><MessageCircle size={16} /> Message</Link>}
           </div>
-          {editing ? (
-            <form onSubmit={save} className="mt-4 space-y-3">
-              <input name="name" defaultValue={profile.name} className="input" maxLength={60} required />
-              <textarea name="bio" defaultValue={profile.bio} rows={2} className="input" maxLength={400} placeholder="A line about you" />
-              <button className="btn-primary"><Check size={16} /> Save</button>
-            </form>
-          ) : (
-            <div className="mt-3">
-              <h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
-              <p className="font-mono text-xs text-slate-500">@{profile.handle}</p>
-              {profile.bio && <p className="mt-2 text-slate-600 dark:text-slate-300">{profile.bio}</p>}
-            </div>
-          )}
+          <div className="mt-3">
+            <h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
+            <p className="font-mono text-xs text-slate-500">@{profile.handle}</p>
+            {profile.bio && <p className="mt-2 text-slate-600 dark:text-slate-300">{profile.bio}</p>}
+          </div>
           <dl className="mt-5 flex gap-8 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
             <div><dt className="meta">Skills</dt><dd className="text-lg font-semibold">{profile.skills.length}</dd></div>
             <div><dt className="meta">People taught</dt><dd className="text-lg font-semibold">{taught}</dd></div>
           </dl>
         </div>
       </section>
-      <h2 className="meta">Skills</h2>
-      {profile.skills.length === 0
+      <div role="tablist" className="flex gap-6 border-b border-slate-200 dark:border-slate-800">
+        {[['skills', 'Skills'], ['posts', 'Posts']].map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`-mb-px border-b-2 pb-2.5 text-sm font-medium transition ${tab === id ? 'border-slate-950 text-slate-950 dark:border-white dark:text-white' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>{label}</button>
+        ))}
+      </div>
+      {tab === 'posts' ? (!posts ? <PageLoader /> : posts.length === 0
+        ? <Empty icon={Newspaper} title="No posts yet">{mine ? <Link className="text-brand-600 hover:underline" href="/">Write your first post</Link> : 'Check back later.'}</Empty>
+        : <div className="space-y-3">{posts.map(p => (
+          <PostCard key={p.id} post={p} onChange={np => setPosts(ps => ps.map(x => (x.id === np.id ? np : x)))} onRemove={id => setPosts(ps => ps.filter(x => x.id !== id))} />
+        ))}</div>)
+      : profile.skills.length === 0
         ? <Empty icon={Sparkles} title="No skills yet">{mine ? <Link className="text-brand-600 hover:underline" href="/skills">Add your first skill</Link> : 'Check back later.'}</Empty>
         : <div className="space-y-4">{profile.skills.map(s => <SkillCard key={s.id} skill={s} viewerId={user.id} onChange={load} showOwner={false} />)}</div>}
     </div>

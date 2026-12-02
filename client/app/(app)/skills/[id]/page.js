@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { ArrowLeft, BadgeCheck, ChevronRight, GitBranch, Sprout } from 'lucide-react';
 import { SkillCard } from '@/components/skills';
 import { Avatar, PageLoader } from '@/components/ui';
@@ -28,6 +29,7 @@ function Tree({ nodes }) {
 export default function SkillPage({ params }) {
   const { id } = use(params);
   const { user, toast } = useSession();
+  const router = useRouter();
   const [skill, setSkill] = useState(null);
   const load = useCallback(() => api(`/skills/${id}`).then(setSkill).catch(e => toast(e.message, 'error')), [id, toast]);
   useEffect(() => { load(); }, [load]);
@@ -37,7 +39,7 @@ export default function SkillPage({ params }) {
   return (
     <div className="w-full space-y-6">
       <button onClick={() => history.back()} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"><ArrowLeft size={16} /> Back</button>
-      <SkillCard skill={skill} viewerId={user.id} onChange={load} />
+      <SkillCard skill={skill} viewerId={user.id} onChange={load} onDeleted={() => router.replace('/skills')} />
 
       <section className="card p-5">
         <h2 className="flex items-center gap-2 text-lg font-semibold"><GitBranch size={18} /> Lineage</h2>

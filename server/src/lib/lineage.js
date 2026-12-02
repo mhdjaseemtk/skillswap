@@ -1,7 +1,7 @@
 // Module 4: lineage attribution.
 // When a skill is added, find the skill it was learned from, using approved
 // access requests (Module 2) as proof, and record the link and its root.
-import { AccessRequest, Resource, Skill } from '../models/index.js';
+import { AccessRequest, Resource, Skill, USER_BRIEF, avatarUrl } from '../models/index.js';
 
 export class LineageError extends Error {}
 
@@ -14,7 +14,7 @@ export async function findSourceCandidates(userId, nameKey, categoryId) {
   const skills = await Skill.find({
     _id: { $in: resources.map(r => r.skill) },
     owner: { $ne: userId }, nameKey, category: categoryId,
-  }).populate('owner', 'handle name').lean();
+  }).populate('owner', USER_BRIEF).lean();
   return skills.map(skill => {
     const resIds = resources.filter(r => r.skill.equals(skill._id)).map(r => r._id);
     const request = approved.find(a => resIds.some(id => id.equals(a.resource)));
@@ -72,13 +72,13 @@ export async function resolveOnCreate(skill, explicitSourceId) {
 // Everyone who learned from this skill, directly or further down.
 export async function learnerTree(skillId, seen = new Set()) {
   seen.add(String(skillId));
-  const children = await Skill.find({ 'lineage.source': skillId }).populate('owner', 'handle name').lean();
+  const children = await Skill.find({ 'lineage.source': skillId }).populate('owner', USER_BRIEF).lean();
   const out = [];
   for (const c of children) {
-    if (seen.has(String(c._id))) continue;
+    if (seen.has(String(c._id)) || !c.owner) continue;
     out.push({
       id: String(c._id), name: c.name, level: c.level, verified: !!c.lineage?.verified,
-      owner: { id: String(c.owner._id), handle: c.owner.handle, name: c.owner.name },
+      owner: { id: String(c.owner._id), handle: c.owner.handle, name: c.owner.name, avatarUrl: avatarUrl(c.owner) },
       learners: await learnerTree(c._id, seen),
     });
   }

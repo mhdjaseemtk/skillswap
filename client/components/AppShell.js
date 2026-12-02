@@ -2,9 +2,9 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { ArrowLeftRight, Bell, Compass, Home, Inbox, LogOut, MessageCircle, Plus, Search, Sparkles } from 'lucide-react';
+import { ArrowLeftRight, Bell, Compass, Home, Inbox, LogOut, MessageCircle, Plus, Search, Settings, Sparkles, UserRound } from 'lucide-react';
 import { useSession } from '@/lib/session';
-import { Avatar, PageLoader } from './ui';
+import { Avatar, Menu, MenuDivider, MenuItem, PageLoader } from './ui';
 import ThemeSwitch from './ThemeSwitch';
 
 const NAV = [
@@ -49,9 +49,20 @@ export default function AppShell({ children }) {
               <Bell size={18} />
               {pendingCount > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-brand-600 ring-2 ring-white dark:ring-slate-950" />}
             </Link>
-            <ThemeSwitch compact className="md:hidden" />
-            <Link href={`/u/${user.handle}`} aria-label="My profile"><Avatar user={user} size={34} /></Link>
-            <button onClick={logout} className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 md:hidden dark:hover:bg-slate-900" aria-label="Log out"><LogOut size={17} /></button>
+            <Menu label="Account menu" trigger={<Avatar user={user} size={34} />} className="ml-1" panelClassName="w-72 max-w-[calc(100vw-2rem)]">
+              <Link href={`/u/${user.handle}`} data-close className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-900">
+                <Avatar user={user} size={36} />
+                <span className="min-w-0"><span className="block truncate text-sm font-medium">{user.name}</span><span className="block truncate font-mono text-[11px] text-slate-500">@{user.handle}</span></span>
+              </Link>
+              <MenuDivider />
+              <MenuItem icon={UserRound} href={`/u/${user.handle}`}>View profile</MenuItem>
+              <MenuItem icon={Settings} href="/settings">Settings</MenuItem>
+              <MenuDivider />
+              <p className="meta px-3 pb-1.5 pt-1">Appearance</p>
+              <ThemeSwitch className="mx-1 mb-1" />
+              <MenuDivider />
+              <MenuItem icon={LogOut} onClick={logout}>Log out</MenuItem>
+            </Menu>
           </div>
         </div>
       </header>
@@ -76,6 +87,7 @@ export default function AppShell({ children }) {
                 <Avatar user={user} size={32} />
                 <span className="min-w-0"><span className="block truncate text-sm font-medium">{user.name}</span><span className="block truncate font-mono text-[11px] text-slate-500">@{user.handle}</span></span>
               </Link>
+              <Link href="/settings" className={`rounded-lg p-2 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-900 dark:hover:text-white ${active('/settings') ? 'text-slate-900 dark:text-white' : 'text-slate-400'}`} title="Settings" aria-label="Settings"><Settings size={16} /></Link>
               <button onClick={logout} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-900 dark:hover:text-white" title="Log out" aria-label="Log out"><LogOut size={16} /></button>
             </div>
           </div>

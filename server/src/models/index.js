@@ -12,9 +12,16 @@ const UserSchema = new Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true, select: false },
   bio: { type: String, default: '', maxlength: 400 },
+  avatar: { type: Schema.Types.ObjectId, default: null }, // GridFS image
 }, opts);
+
+// Public, cache-busting link to a profile photo (null when there is none).
+export const avatarUrl = u => (u?.avatar ? `/api/files/avatar/${u._id}?v=${u.avatar}` : null);
+// Fields to populate wherever a user is shown next to content.
+export const USER_BRIEF = 'handle name avatar';
+
 UserSchema.methods.toPublic = function toPublic() {
-  return { id: this.id, handle: this.handle, name: this.name, bio: this.bio, createdAt: this.createdAt };
+  return { id: this.id, handle: this.handle, name: this.name, bio: this.bio, avatarUrl: avatarUrl(this), createdAt: this.createdAt };
 };
 export const User = model('User', UserSchema);
 
@@ -42,7 +49,7 @@ const SkillSchema = new Schema({
   description: { type: String, default: '', maxlength: 1000 },
   lineage: { type: LineageSchema, default: null },
 }, opts);
-SkillSchema.index({ 'lineage.source': 1 });
+
 SkillSchema.pre('validate', function setKey() { if (this.name) this.nameKey = this.name.trim().toLowerCase(); });
 export const Skill = model('Skill', SkillSchema);
 
@@ -74,6 +81,16 @@ export const Post = model('Post', new Schema({
   kind: { type: String, enum: ['post', 'joined', 'skill', 'resource', 'lineage'], default: 'post' },
   body: { type: String, required: true, maxlength: 2000 },
   skill: id('Skill', false),
+  likes: { type: [{ type: Schema.Types.ObjectId, ref: 'User' }], default: [] },
+  commentCount: { type: Number, default: 0 },
+  editedAt: { type: Date, default: null },
+}, opts));
+
+export const Comment = model('Comment', new Schema({
+  post: id('Post'),
+  author: id('User'),
+  body: { type: String, required: true, maxlength: 1000 },
+  editedAt: { type: Date, default: null },
 }, opts));
 
 export const Message = model('Message', new Schema({

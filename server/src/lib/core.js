@@ -3,7 +3,7 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import multer from 'multer';
 import { Readable } from 'node:stream';
-import { AccessRequest, Event, Post, Resource, Skill, User } from '../models/index.js';
+import { AccessRequest, Event, Post, Resource, Skill, User, USER_BRIEF, avatarUrl } from '../models/index.js';
 import { countLearners, learnerTree } from './lineage.js';
 
 export const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB ?? 50);
@@ -53,10 +53,10 @@ export function saveFile(file) {
     Readable.from(file.buffer).pipe(out).on('error', reject).on('finish', () => resolve(out.id));
   });
 }
-export async function streamFile(res, fileId, mime) {
+export async function streamFile(res, fileId, mime, cache = 'private, max-age=600') {
   const [info] = await bucket().find({ _id: fileId }).toArray();
   if (!info) fail(404, 'File not found');
-  res.set({ 'Content-Type': mime || 'application/octet-stream', 'Content-Length': info.length, 'Cache-Control': 'private, max-age=600' });
+  res.set({ 'Content-Type': mime || info.metadata?.mime || 'application/octet-stream', 'Content-Length': info.length, 'Cache-Control': cache });
   bucket().openDownloadStream(fileId).pipe(res);
 }
 export const deleteFile = fileId => bucket().delete(fileId).catch(() => {});
@@ -93,14 +93,18 @@ export async function addPost(authorId, kind, body, skillId = null) {
   await emitAll('post', view);
   return view;
 }
-export async function postView(id) {
-  const p = await Post.findById(id).populate('author', 'handle name').lean();
+// A post as the viewer sees it (liked or not). Returns null if it is gone.
+export async function postView(id, viewerId = null) {
+  const p = await Post.findById(id).populate('author', USER_BRIEF).lean();
+  if (!p || !p.author) return null;
+  const likes = p.likes ?? [];
   return { id: String(p._id), kind: p.kind, body: p.body, skill: p.skill ? String(p.skill) : null, createdAt: p.createdAt,
-    author: { id: String(p.author._id), handle: p.author.handle, name: p.author.name } };
+    editedAt: p.editedAt ?? null, likeCount: likes.length, liked: !!viewerId && likes.some(l => String(l) === String(viewerId)),
+    commentCount: p.commentCount ?? 0, author: userBrief(p.author) };
 }
 
 // ---------- views ----------
-const userBrief = u => (u && u._id ? { id: String(u._id), handle: u.handle, name: u.name } : null);
+export const userBrief = u => (u && u._id ? { id: String(u._id), handle: u.handle, name: u.name, avatarUrl: avatarUrl(u) } : null);
 
 export async function canOpen(resource, userId) {
   if (resource.access === 'public' || resource.owner.equals(userId)) return true;
@@ -120,8 +124,8 @@ export async function resourceView(r, viewerId) {
 
 export async function skillView(skill, viewerId, { withTree = false } = {}) {
   const s = await Skill.findById(skill._id ?? skill)
-    .populate('owner', 'handle name').populate('category', 'name')
-    .populate('lineage.instructor', 'handle name').populate('lineage.rootInstructor', 'handle name')
+    .populate('owner', USER_BRIEF).populate('category', 'name')
+    .populate('lineage.instructor', USER_BRIEF).populate('lineage.rootInstructor', USER_BRIEF)
     .populate('lineage.source', 'name').lean();
   if (!s) return null;
   const tree = await learnerTree(s._id);
@@ -144,7 +148,7 @@ export async function skillView(skill, viewerId, { withTree = false } = {}) {
 export async function requestView(id) {
   const r = await AccessRequest.findById(id)
     .populate({ path: 'resource', select: 'title kind skill', populate: { path: 'skill', select: 'name' } })
-    .populate('requester', 'handle name').populate('owner', 'handle name').lean();
+    .populate('requester', USER_BRIEF).populate('owner', USER_BRIEF).lean();
   return {
     id: String(r._id), status: r.status, message: r.message, createdAt: r.createdAt, decidedAt: r.decidedAt ?? null,
     resource: { id: String(r.resource._id), title: r.resource.title, kind: r.resource.kind },

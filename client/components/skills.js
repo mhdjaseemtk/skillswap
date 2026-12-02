@@ -1,10 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { ExternalLink, FileText, Film, Link2, Lock, Music, Plus, Send, Trash2, Upload, Users, X } from 'lucide-react';
+import { Check, ExternalLink, FileText, Film, Link2, Lock, Music, Pencil, Plus, Send, Trash2, Upload, Users, X } from 'lucide-react';
 import { api, fileUrl } from '@/lib/api';
 import { useSession } from '@/lib/session';
-import { Avatar, Badge, LineageLine, Spinner } from './ui';
+import { Avatar, Badge, LineageLine, Menu, MenuItem, Spinner } from './ui';
 
 const KIND_ICON = { pdf: FileText, video: Film, audio: Music, link: Link2 };
 const KIND_LABEL = { pdf: 'PDF', video: 'Video', audio: 'Audio', link: 'Link' };
@@ -73,9 +73,49 @@ export function ResourceRow({ resource: r, isOwner, onChange }) {
   );
 }
 
-export function SkillCard({ skill, viewerId, onChange, showOwner = true }) {
+export function SkillCard({ skill, viewerId, onChange, onDeleted, showOwner = true }) {
+  const { toast } = useSession();
   const isOwner = skill.owner.id === viewerId;
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api(`/skills/${skill.id}`, { method: 'PATCH', body: Object.fromEntries(new FormData(e.currentTarget)) });
+      setEditing(false); toast('Skill updated', 'success'); onChange?.();
+    } catch (err) { toast(err.message, 'error'); }
+    setBusy(false);
+  }
+  async function remove() {
+    if (!confirm(`Delete ${skill.name}? Its materials and access requests go too. People who learned it from you keep the credit.`)) return;
+    try { await api(`/skills/${skill.id}`, { method: 'DELETE' }); toast('Skill deleted'); (onDeleted ?? onChange)?.(); }
+    catch (err) { toast(err.message, 'error'); }
+  }
+
+  if (editing) {
+    return (
+      <form onSubmit={save} className="card space-y-4 p-5">
+        <p className="meta">Edit skill</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div><label className="label" htmlFor={`n-${skill.id}`}>Skill</label><input id={`n-${skill.id}`} name="name" defaultValue={skill.name} className="input" maxLength={60} required /></div>
+          <div><label className="label" htmlFor={`l-${skill.id}`}>Your level</label>
+            <select id={`l-${skill.id}`} name="level" defaultValue={skill.level} className="input">
+              <option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="expert">Expert</option>
+            </select></div>
+        </div>
+        <div><label className="label" htmlFor={`d-${skill.id}`}>Description</label>
+          <textarea id={`d-${skill.id}`} name="description" defaultValue={skill.description} rows={3} className="input" maxLength={1000} /></div>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={() => setEditing(false)} className="btn-ghost"><X size={16} /> Cancel</button>
+          <button className="btn-primary" disabled={busy}>{busy ? <Spinner /> : <Check size={16} />} Save</button>
+        </div>
+      </form>
+    );
+  }
+
   return (
     <article className="card p-5">
       <div className="flex items-start gap-3">
@@ -91,6 +131,12 @@ export function SkillCard({ skill, viewerId, onChange, showOwner = true }) {
         <Link href={`/skills/${skill.id}`} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-mono text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" title="See lineage">
           <Users size={14} /> {skill.learnerCount} learner{skill.learnerCount === 1 ? '' : 's'}
         </Link>
+        {isOwner && (
+          <Menu label="Skill actions">
+            <MenuItem icon={Pencil} onClick={() => setEditing(true)}>Edit skill</MenuItem>
+            <MenuItem icon={Trash2} danger onClick={remove}>Delete skill</MenuItem>
+          </Menu>
+        )}
       </div>
       <div className="mt-3 space-y-3">
         <LineageLine lineage={skill.lineage} />
