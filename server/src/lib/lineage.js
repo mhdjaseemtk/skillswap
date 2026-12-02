@@ -1,7 +1,7 @@
 // Module 4: lineage attribution.
 // When a skill is added, find the skill it was learned from, using approved
 // access requests (Module 2) as proof, and record the link and its root.
-import { AccessRequest, Resource, Skill, USER_BRIEF, avatarUrl } from '../models/index.js';
+import { AccessRequest, Resource, Skill, USER_BRIEF, avatarUrl, presence } from '../models/index.js';
 
 export class LineageError extends Error {}
 
@@ -78,7 +78,7 @@ export async function learnerTree(skillId, seen = new Set()) {
     if (seen.has(String(c._id)) || !c.owner) continue;
     out.push({
       id: String(c._id), name: c.name, level: c.level, verified: !!c.lineage?.verified,
-      owner: { id: String(c.owner._id), handle: c.owner.handle, name: c.owner.name, avatarUrl: avatarUrl(c.owner) },
+      owner: { id: String(c.owner._id), handle: c.owner.handle, name: c.owner.name, avatarUrl: avatarUrl(c.owner), ...presence(c.owner) },
       learners: await learnerTree(c._id, seen),
     });
   }

@@ -4,7 +4,8 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { MessageCircle, Newspaper, Settings, Sparkles } from 'lucide-react';
 import { PostCard } from '@/components/posts';
 import { SkillCard } from '@/components/skills';
-import { Avatar, Empty, PageLoader } from '@/components/ui';
+import { Avatar, Empty, PageLoader, PresenceText } from '@/components/ui';
+import { usePresence } from '@/lib/presence';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
@@ -20,6 +21,7 @@ export default function ProfilePage({ params }) {
     if (tab !== 'posts' || !profile) return;
     api(`/feed?author=${profile.id}`).then(setPosts).catch(e => toast(e.message, 'error'));
   }, [tab, profile, toast]);
+  const live = usePresence(profile ? [profile.id] : []);
   if (!profile) return <PageLoader />;
 
   const mine = profile.id === user.id;
@@ -31,14 +33,14 @@ export default function ProfilePage({ params }) {
         <div className="h-24 border-b border-slate-200 bg-slate-50 bg-[radial-gradient(var(--color-slate-300)_1px,transparent_1px)] [background-size:14px_14px] dark:border-slate-800 dark:bg-slate-900 dark:bg-[radial-gradient(var(--color-slate-700)_1px,transparent_1px)]" />
         <div className="px-5 pb-5">
           <div className="-mt-10 flex items-end justify-between gap-3">
-            <span className="rounded-full ring-4 ring-white dark:ring-slate-950"><Avatar user={profile} size={80} /></span>
+            <span className="rounded-full ring-4 ring-white dark:ring-slate-950"><Avatar user={live(profile)} size={80} /></span>
             {mine
               ? <Link href="/settings" className="btn-ghost"><Settings size={15} /> Edit profile</Link>
               : <Link href={`/chat?with=${profile.id}`} className="btn-primary"><MessageCircle size={16} /> Message</Link>}
           </div>
           <div className="mt-3">
             <h1 className="text-2xl font-semibold tracking-tight">{profile.name}</h1>
-            <p className="font-mono text-xs text-slate-500">@{profile.handle}</p>
+            <p className="flex flex-wrap items-center gap-3 font-mono text-xs text-slate-500">@{profile.handle}<PresenceText user={live(profile)} className="font-sans" /></p>
             {profile.bio && <p className="mt-2 text-slate-600 dark:text-slate-300">{profile.bio}</p>}
           </div>
           <dl className="mt-5 flex gap-8 border-t border-slate-200 pt-4 text-sm dark:border-slate-800">
