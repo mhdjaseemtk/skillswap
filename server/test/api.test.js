@@ -17,6 +17,8 @@ const as = h => ({
   get: p => request(app).get(p).set('Authorization', `Bearer ${u[h].token}`),
   post: p => request(app).post(p).set('Authorization', `Bearer ${u[h].token}`),
   put: p => request(app).put(p).set('Authorization', `Bearer ${u[h].token}`),
+  patch: p => request(app).patch(p).set('Authorization', `Bearer ${u[h].token}`),
+  del: p => request(app).delete(p).set('Authorization', `Bearer ${u[h].token}`),
 });
 const pdf = Buffer.from('%PDF-1.4 fake pdf');
 
@@ -178,4 +180,77 @@ test('module 3: text and voice messages with transcript, private to the pair', a
   assert.equal((await as('chen').get(`/api/messages/${v.body.id}/audio-link`)).status, 403);
   const convos = (await as('ben').get('/api/conversations')).body;
   assert.equal(convos[0].user.handle, 'asha');
+});
+
+test('posts: edit, like, comment, and delete your own post only', async () => {
+  const p = (await as('ben').post('/api/posts').send({ body: 'First try' })).body;
+  assert.equal((await as('chen').patch(`/api/posts/${p.id}`).send({ body: 'hacked' })).status, 403);
+  const edited = await as('ben').patch(`/api/posts/${p.id}`).send({ body: 'First try, edited' });
+  assert.equal(edited.status, 200);
+  assert.ok(edited.body.editedAt);
+
+  const liked = await as('chen').put(`/api/posts/${p.id}/like`);
+  assert.equal(liked.body.likeCount, 1);
+  assert.equal(liked.body.liked, true);
+  assert.equal((await as('chen').put(`/api/posts/${p.id}/like`)).body.likeCount, 1);
+  assert.equal((await as('chen').del(`/api/posts/${p.id}/like`)).body.likeCount, 0);
+
+  const c = await as('chen').post(`/api/posts/${p.id}/comments`).send({ body: 'Nice' });
+  assert.equal(c.status, 201);
+  assert.equal(c.body.author.handle, 'chen');
+  assert.equal((await as('chen').patch(`/api/comments/${c.body.id}`).send({ body: 'Very nice' })).body.body, 'Very nice');
+  assert.equal((await as('dev').del(`/api/comments/${c.body.id}`)).status, 403);
+  const c2 = await as('dev').post(`/api/posts/${p.id}/comments`).send({ body: 'spam' });
+  assert.equal((await as('ben').del(`/api/comments/${c2.body.id}`)).status, 204); // post author can remove
+  const list = (await as('ben').get(`/api/posts/${p.id}/comments`)).body;
+  assert.deepEqual(list.map(x => x.body), ['Very nice']);
+  assert.equal((await as('ben').get('/api/feed')).body.find(x => x.id === p.id).commentCount, 1);
+
+  assert.equal((await as('chen').del(`/api/posts/${p.id}`)).status, 403);
+  assert.equal((await as('ben').del(`/api/posts/${p.id}`)).status, 204);
+  assert.ok(!(await as('ben').get('/api/feed')).body.some(x => x.id === p.id));
+  assert.equal((await as('ben').get(`/api/posts/${p.id}/comments`)).body.length, 0);
+});
+
+test('settings: profile, email, photo and password', async () => {
+  const me = await as('dev').patch('/api/me').send({ name: 'Dev Patel', bio: 'Sitar', email: 'dev2@example.com' });
+  assert.equal(me.body.name, 'Dev Patel');
+  assert.equal(me.body.email, 'dev2@example.com');
+  assert.equal((await as('dev').patch('/api/me').send({ email: 'asha@example.com' })).status, 409);
+
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  const bad = await as('dev').put('/api/me/avatar').attach('avatar', pdf, { filename: 'a.pdf', contentType: 'application/pdf' });
+  assert.equal(bad.status, 400);
+  const withPhoto = await as('dev').put('/api/me/avatar').attach('avatar', png, { filename: 'a.png', contentType: 'image/png' });
+  assert.equal(withPhoto.status, 200);
+  assert.match(withPhoto.body.avatarUrl, /^\/api\/files\/avatar\//);
+  const img = await request(app).get(withPhoto.body.avatarUrl);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers['content-type'], 'image/png');
+  assert.equal((await as('dev').del('/api/me/avatar')).body.avatarUrl, null);
+
+  assert.equal((await as('dev').post('/api/me/password').send({ current: 'wrong', next: 'newpassword1' })).status, 400);
+  assert.equal((await as('dev').post('/api/me/password').send({ current: 'password123', next: 'newpassword1' })).status, 204);
+  assert.equal((await request(app).post('/api/auth/login').send({ login: 'dev', password: 'newpassword1' })).status, 200);
+});
+
+test('skills: rename and delete removes its activity posts', async () => {
+  const s = (await as('fiona').post('/api/skills').send({ name: 'Origami', category: ids.music })).body.skill;
+  assert.equal((await as('fiona').patch(`/api/skills/${s.id}`).send({ name: 'Paper folding', level: 'expert' })).body.name, 'Paper folding');
+  assert.equal((await as('fiona').del(`/api/skills/${s.id}`)).status, 204);
+  assert.ok(!(await as('fiona').get('/api/feed')).body.some(p => p.skill === s.id));
+});
+
+test('settings: delete account removes its content and keeps others working', async () => {
+  await register('gone');
+  const p = (await as('gone').post('/api/posts').send({ body: 'bye' })).body;
+  await as('gone').post(`/api/messages/${u.asha.id}`).send({ body: 'hi' });
+  await as('gone').post(`/api/posts/${(await as('asha').post('/api/posts').send({ body: 'hello' })).body.id}/comments`).send({ body: 'x' });
+  assert.equal((await as('gone').del('/api/me').send({ password: 'nope' })).status, 400);
+  assert.equal((await as('gone').del('/api/me').send({ password: 'password123' })).status, 204);
+  const feed = (await as('asha').get('/api/feed')).body;
+  assert.ok(!feed.some(x => x.id === p.id || x.author.handle === 'gone'));
+  assert.equal(feed.find(x => x.body === 'hello').commentCount, 0);
+  assert.ok(!(await as('asha').get('/api/conversations')).body.some(c => c.user.handle === 'gone'));
+  assert.equal((await request(app).post('/api/auth/login').send({ login: 'gone', password: 'password123' })).status, 401);
 });

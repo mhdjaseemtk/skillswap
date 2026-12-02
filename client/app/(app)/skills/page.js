@@ -31,7 +31,7 @@ export default function MySkillsPage() {
       {open && <AddSkillForm onAdded={out => {
         setOpen(false); load();
         if (out.lineageCandidates.length) setPick({ skill: out.skill, candidates: out.lineageCandidates });
-        else toast(out.skill.lineage ? `Added. @${out.skill.lineage.instructor.handle} has been credited as your teacher.` : 'Skill added', 'success');
+        else toast(out.skill.lineage?.instructor ? `Added. @${out.skill.lineage.instructor.handle} has been credited as your teacher.` : 'Skill added', 'success');
       }} />}
 
       {pick && (

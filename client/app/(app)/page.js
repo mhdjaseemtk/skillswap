@@ -1,21 +1,11 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, FileText, GitBranch, MessageCircle, Mic, Newspaper, Sparkles, UserPlus } from 'lucide-react';
+import { FileText, MessageCircle, Mic, Newspaper } from 'lucide-react';
+import { PostCard } from '@/components/posts';
 import { Avatar, Empty, PageLoader, Spinner } from '@/components/ui';
 import { api, timeAgo } from '@/lib/api';
 import { useSession } from '@/lib/session';
-
-const KIND = {
-  joined: { icon: UserPlus, label: 'New member' },
-  skill: { icon: Sparkles, label: 'New skill' },
-  resource: { icon: FileText, label: 'New material' },
-  lineage: { icon: GitBranch, label: 'Skill learned', green: true },
-};
-
-// Turn @handles into profile links.
-const Rich = ({ text }) => text.split(/(@[a-z0-9_]+)/g).map((part, i) =>
-  part.startsWith('@') ? <Link key={i} href={`/u/${part.slice(1)}`} className="font-medium text-slate-950 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-950 dark:text-white">{part}</Link> : part);
 
 export default function FeedPage() {
   const { user, socket, toast } = useSession();
@@ -28,8 +18,12 @@ export default function FeedPage() {
   useEffect(() => {
     if (!socket) return undefined;
     const onPost = p => setPosts(ps => (ps && !ps.some(x => x.id === p.id) ? [p, ...ps] : ps));
+    const onRemoved = ({ id }) => setPosts(ps => ps?.filter(x => x.id !== id));
+    const onUpdated = u => setPosts(ps => ps?.map(x => (x.id === u.id ? { ...x, ...u } : x)));
     socket.on('post', onPost);
-    return () => socket.off('post', onPost);
+    socket.on('post-removed', onRemoved);
+    socket.on('post-updated', onUpdated);
+    return () => { socket.off('post', onPost); socket.off('post-removed', onRemoved); socket.off('post-updated', onUpdated); };
   }, [socket]);
 
   const loadMore = useCallback(async () => {
@@ -42,7 +36,11 @@ export default function FeedPage() {
     e.preventDefault();
     if (!body.trim()) return;
     setBusy(true);
-    try { await api('/posts', { method: 'POST', body: { body } }); setBody(''); } catch (err) { toast(err.message, 'error'); }
+    try {
+      const p = await api('/posts', { method: 'POST', body: { body } });
+      setPosts(ps => (ps && !ps.some(x => x.id === p.id) ? [p, ...ps] : ps));
+      setBody('');
+    } catch (err) { toast(err.message, 'error'); }
     setBusy(false);
   }
 
@@ -71,27 +69,11 @@ export default function FeedPage() {
 
         {!posts ? <PageLoader /> : posts.length === 0 ? <Empty icon={Newspaper} title="Nothing here yet">Add a skill or write the first post.</Empty> : (
           <div className="space-y-3">
-            {posts.map(p => {
-              const k = KIND[p.kind];
-              return (
-                <article key={p.id} className="card p-5">
-                  <div className="flex items-center gap-3">
-                    <Link href={`/u/${p.author.handle}`}><Avatar user={p.author} size={36} /></Link>
-                    <div className="min-w-0 flex-1">
-                      <Link href={`/u/${p.author.handle}`} className="text-sm font-medium hover:underline">{p.author.name}</Link>
-                      <p className="truncate text-xs text-slate-500">@{p.author.handle} · {timeAgo(p.createdAt)}</p>
-                    </div>
-                    {k && <span className={`meta inline-flex items-center gap-1.5 ${k.green ? 'text-brand-600 dark:text-brand-400' : ''}`}><k.icon size={13} /> {k.label}</span>}
-                  </div>
-                  <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-relaxed"><Rich text={p.body} /></p>
-                  {p.skill && (
-                    <Link href={`/skills/${p.skill}`} className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium hover:border-slate-950 dark:border-slate-800 dark:hover:border-white">
-                      View skill <ArrowRight size={14} />
-                    </Link>
-                  )}
-                </article>
-              );
-            })}
+            {posts.map(p => (
+              <PostCard key={p.id} post={p}
+                onChange={np => setPosts(ps => ps.map(x => (x.id === np.id ? np : x)))}
+                onRemove={id => setPosts(ps => ps.filter(x => x.id !== id))} />
+            ))}
             {more && <button onClick={loadMore} className="btn-ghost w-full">Load older posts</button>}
           </div>
         )}

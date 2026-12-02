@@ -1,11 +1,17 @@
 'use client';
 import Link from 'next/link';
-import { BadgeCheck, GitBranch, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { BadgeCheck, GitBranch, Loader2, MoreHorizontal } from 'lucide-react';
+import { fileUrl } from '@/lib/api';
 
 // Muted, low-saturation avatar tones keep the page calm.
 const hueFor = s => [...(s ?? '')].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) % 360;
 
 export function Avatar({ user, size = 40 }) {
+  if (user?.avatarUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={fileUrl(user.avatarUrl)} alt="" width={size} height={size} className="shrink-0 rounded-full bg-slate-100 object-cover dark:bg-slate-800" style={{ width: size, height: size }} />;
+  }
   const initials = (user?.name || user?.handle || '?').split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
   return (
     <span className="inline-flex shrink-0 items-center justify-center rounded-full font-medium text-white"
@@ -33,6 +39,9 @@ export function Badge({ children, tone = 'slate', className = '' }) {
 
 export function LineageLine({ lineage }) {
   if (!lineage) return null;
+  if (!lineage.instructor) {
+    return <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500 dark:bg-slate-900"><span className="meta mr-2 inline-flex items-center gap-1.5"><GitBranch size={13} /> Lineage</span>Learned from a former member</p>;
+  }
   const root = lineage.rootInstructor && lineage.rootInstructor.id !== lineage.instructor.id ? lineage.rootInstructor : null;
   return (
     <p className="flex flex-wrap items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 dark:bg-slate-900 dark:text-slate-300">
@@ -73,3 +82,41 @@ export function PageHeader({ title, subtitle, action }) {
     </div>
   );
 }
+
+// Small dropdown: a trigger button plus a list of actions. Closes on outside click or Escape.
+export function Menu({ label = 'More actions', trigger, children, align = 'right', className = '', panelClassName = 'min-w-48' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = e => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const onKey = e => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  return (
+    <div ref={ref} className={`relative ${className}`}>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-label={label} aria-haspopup="menu" aria-expanded={open}
+        className={trigger ? 'rounded-full' : 'grid h-8 w-8 place-items-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-slate-900 dark:hover:text-white'}>
+        {trigger ?? <MoreHorizontal size={18} />}
+      </button>
+      {open && (
+        <div role="menu" onClick={e => { if (e.target.closest('[data-close]')) setOpen(false); }}
+          className={`absolute top-full z-40 mt-1.5 ${panelClassName} rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-950 ${align === 'right' ? 'right-0' : 'left-0'}`}>
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ITEM = 'flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition hover:bg-slate-100 dark:hover:bg-slate-900';
+export function MenuItem({ icon: Icon, children, onClick, href, danger = false }) {
+  const cls = `${ITEM} ${danger ? 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950' : 'text-slate-700 dark:text-slate-200'}`;
+  const inner = <>{Icon && <Icon size={16} strokeWidth={1.75} />}{children}</>;
+  return href
+    ? <Link role="menuitem" data-close href={href} className={cls}>{inner}</Link>
+    : <button role="menuitem" data-close type="button" onClick={onClick} className={cls}>{inner}</button>;
+}
+export const MenuDivider = () => <div className="my-1 h-px bg-slate-200 dark:bg-slate-800" />;

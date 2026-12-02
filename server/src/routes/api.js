@@ -2,16 +2,19 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
-import { AccessRequest, Category, Message, Post, Resource, Skill, User } from '../models/index.js';
+import { AccessRequest, Category, Comment, Message, Post, Resource, Skill, User, USER_BRIEF } from '../models/index.js';
 import * as lineage from '../lib/lineage.js';
 import {
-  addPost, pollEvents, canOpen, deleteFile, emitTo, fail, h, isId, messageView, postView, readFileLink, requestView,
-  requireAuth, resourceView, saveFile, signFileLink, signToken, skillView, streamFile, upload,
+  addPost, pollEvents, canOpen, deleteFile, emitAll, emitTo, fail, h, isId, messageView, postView, readFileLink, requestView,
+  requireAuth, resourceView, saveFile, signFileLink, signToken, skillView, streamFile, upload, userBrief,
 } from '../lib/core.js';
 
 const r = Router();
 const str = (v, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const needId = (v, what) => { if (!isId(v)) fail(400, `Invalid ${what}`); return v; };
+const AVATAR_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const AVATAR_MAX = 2 * 1024 * 1024;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const KIND_MIME = { pdf: m => m === 'application/pdf', video: m => m.startsWith('video/'), audio: m => m.startsWith('audio/') };
 
 // ======================= Accounts =======================
@@ -21,7 +24,7 @@ r.post('/auth/register', h(async (req, res) => {
   const email = str(req.body.email, 200).toLowerCase();
   const password = typeof req.body.password === 'string' ? req.body.password : '';
   if (!/^[a-z0-9_]{3,30}$/.test(handle)) fail(400, 'Username must be 3 to 30 letters, numbers or _');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail(400, 'Enter a valid email address');
+  if (!EMAIL_RE.test(email)) fail(400, 'Enter a valid email address');
   if (password.length < 8) fail(400, 'Password must be at least 8 characters');
   if (await User.exists({ $or: [{ handle }, { email }] })) fail(409, 'That username or email is already registered');
   const user = await User.create({ handle, name, email, passwordHash: await bcrypt.hash(password, 10) });
@@ -54,14 +57,76 @@ r.get('/files/message/:id', h(async (req, res) => {
   await streamFile(res, m.audio.fileId, m.audio.mime);
 }));
 
+// Profile photos are public, like a name, so <img> tags can load them directly.
+r.get('/files/avatar/:userId', h(async (req, res) => {
+  const user = await User.findById(needId(req.params.userId, 'user')) ?? fail(404, 'User not found');
+  if (!user.avatar) fail(404, 'No photo');
+  await streamFile(res, user.avatar, null, 'public, max-age=31536000, immutable');
+}));
+
 r.use(requireAuth);
 
-r.get('/me', h(async (req, res) => res.json(req.user.toPublic())));
+// ======================= Account settings =======================
+r.get('/me', h(async (req, res) => res.json({ ...req.user.toPublic(), email: req.user.email })));
 r.patch('/me', h(async (req, res) => {
   if (req.body.name !== undefined) req.user.name = str(req.body.name, 60) || req.user.name;
   if (req.body.bio !== undefined) req.user.bio = str(req.body.bio, 400);
+  if (req.body.email !== undefined) {
+    const email = str(req.body.email, 200).toLowerCase();
+    if (!EMAIL_RE.test(email)) fail(400, 'Enter a valid email address');
+    if (email !== req.user.email && await User.exists({ email })) fail(409, 'That email is already registered');
+    req.user.email = email;
+  }
   await req.user.save();
-  res.json(req.user.toPublic());
+  res.json({ ...req.user.toPublic(), email: req.user.email });
+}));
+
+r.put('/me/avatar', upload.single('avatar'), h(async (req, res) => {
+  if (!req.file) fail(400, 'Choose a photo');
+  if (!AVATAR_MIME.includes(req.file.mimetype)) fail(400, 'Use a JPG, PNG, WebP or GIF image');
+  if (req.file.size > AVATAR_MAX) fail(413, 'Photos can be at most 2 MB');
+  const old = req.user.avatar;
+  req.user.avatar = await saveFile(req.file);
+  await req.user.save();
+  if (old) await deleteFile(old);
+  res.json({ ...req.user.toPublic(), email: req.user.email });
+}));
+r.delete('/me/avatar', h(async (req, res) => {
+  if (req.user.avatar) { await deleteFile(req.user.avatar); req.user.avatar = null; await req.user.save(); }
+  res.json({ ...req.user.toPublic(), email: req.user.email });
+}));
+
+r.post('/me/password', h(async (req, res) => {
+  const me = await User.findById(req.user._id).select('+passwordHash');
+  if (!(await bcrypt.compare(String(req.body.current ?? ''), me.passwordHash))) fail(400, 'Your current password is wrong');
+  const next = typeof req.body.next === 'string' ? req.body.next : '';
+  if (next.length < 8) fail(400, 'New password must be at least 8 characters');
+  me.passwordHash = await bcrypt.hash(next, 10);
+  await me.save();
+  res.status(204).end();
+}));
+
+// Deletes the account and everything it owns. Other people's skills keep
+// their lineage depth and root, so the chain is not broken.
+r.delete('/me', h(async (req, res) => {
+  const me = await User.findById(req.user._id).select('+passwordHash');
+  if (!(await bcrypt.compare(String(req.body?.password ?? ''), me.passwordHash))) fail(400, 'Password is wrong');
+  const id = me._id;
+  const skills = await Skill.find({ owner: id }, '_id');
+  for (const s of skills) await removeSkill(s);
+  const msgs = await Message.find({ $or: [{ from: id }, { to: id }], 'audio.fileId': { $ne: null } }, 'audio');
+  for (const m of msgs) await deleteFile(m.audio.fileId);
+  await Message.deleteMany({ $or: [{ from: id }, { to: id }] });
+  await AccessRequest.deleteMany({ $or: [{ owner: id }, { requester: id }] });
+  const posts = await Post.find({ author: id }, '_id');
+  for (const p of posts) await removePost(p._id);
+  const myComments = await Comment.find({ author: id }, 'post');
+  for (const c of myComments) await Post.updateOne({ _id: c.post }, { $inc: { commentCount: -1 } });
+  await Comment.deleteMany({ author: id });
+  await Post.updateMany({ likes: id }, { $pull: { likes: id } });
+  if (me.avatar) await deleteFile(me.avatar);
+  await me.deleteOne();
+  res.status(204).end();
 }));
 
 r.get('/users', h(async (req, res) => {
@@ -128,7 +193,7 @@ r.post('/skills', h(async (req, res) => {
 r.get('/skills/:id', h(async (req, res) => {
   const skill = await Skill.findById(needId(req.params.id, 'skill')) ?? fail(404, 'Skill not found');
   const view = await skillView(skill, req.user._id, { withTree: true });
-  const ancestors = await Skill.find({ _id: { $in: await lineage.ancestorIds(skill._id) } }).populate('owner', 'handle name').lean();
+  const ancestors = await Skill.find({ _id: { $in: await lineage.ancestorIds(skill._id) } }).populate('owner', USER_BRIEF).lean();
   const order = (await lineage.ancestorIds(skill._id)).map(String);
   view.ancestors = ancestors.sort((a, b) => order.indexOf(String(a._id)) - order.indexOf(String(b._id)))
     .map(a => ({ id: String(a._id), name: a.name, owner: { id: String(a.owner._id), handle: a.owner.handle, name: a.owner.name } }));
@@ -137,6 +202,7 @@ r.get('/skills/:id', h(async (req, res) => {
 
 r.patch('/skills/:id', h(async (req, res) => {
   const skill = await ownSkill(req);
+  if (req.body.name !== undefined) skill.name = str(req.body.name, 60) || skill.name;
   if (req.body.level && ['beginner', 'intermediate', 'expert'].includes(req.body.level)) skill.level = req.body.level;
   if (req.body.description !== undefined) skill.description = str(req.body.description, 1000);
   await skill.save();
@@ -154,13 +220,7 @@ r.put('/skills/:id/lineage', h(async (req, res) => {
 }));
 
 r.delete('/skills/:id', h(async (req, res) => {
-  const skill = await ownSkill(req);
-  // Learners keep their instructor and root ids, so credit is not lost.
-  const resources = await Resource.find({ skill: skill._id });
-  for (const x of resources) if (x.fileId) await deleteFile(x.fileId);
-  await AccessRequest.deleteMany({ resource: { $in: resources.map(x => x._id) } });
-  await Resource.deleteMany({ skill: skill._id });
-  await skill.deleteOne();
+  await removeSkill(await ownSkill(req));
   res.status(204).end();
 }));
 
@@ -239,14 +299,84 @@ r.post('/requests/:id/decide', h(async (req, res) => {
 
 // ======================= Module 3: feed and chat =======================
 r.get('/feed', h(async (req, res) => {
-  const before = isId(req.query.before) ? { _id: { $lt: req.query.before } } : {};
-  const posts = await Post.find(before).sort({ _id: -1 }).limit(30).select('_id');
-  res.json(await Promise.all(posts.map(p => postView(p._id))));
+  const filter = isId(req.query.before) ? { _id: { $lt: req.query.before } } : {};
+  if (req.query.author && isId(req.query.author)) filter.author = req.query.author;
+  const posts = await Post.find(filter).sort({ _id: -1 }).limit(30).select('_id');
+  res.json((await Promise.all(posts.map(p => postView(p._id, req.user._id)))).filter(Boolean));
 }));
 r.post('/posts', h(async (req, res) => {
   const body = str(req.body.body, 2000);
   if (!body) fail(400, 'Write something first');
   res.status(201).json(await addPost(req.user._id, 'post', body));
+}));
+
+r.patch('/posts/:id', h(async (req, res) => {
+  const post = await ownPost(req);
+  if (post.kind !== 'post') fail(400, 'Activity updates cannot be edited, only deleted');
+  const body = str(req.body.body, 2000);
+  if (!body) fail(400, 'Write something first');
+  post.body = body;
+  post.editedAt = new Date();
+  await post.save();
+  const view = await postView(post._id, req.user._id);
+  await emitAll('post-updated', { id: view.id, body: view.body, editedAt: view.editedAt });
+  res.json(view);
+}));
+
+r.delete('/posts/:id', h(async (req, res) => {
+  const post = await ownPost(req);
+  await removePost(post._id);
+  res.status(204).end();
+}));
+
+// Like and unlike (idempotent).
+r.put('/posts/:id/like', h(async (req, res) => {
+  const post = await Post.findByIdAndUpdate(needId(req.params.id, 'post'), { $addToSet: { likes: req.user._id } }, { returnDocument: 'after' })
+    ?? fail(404, 'Post not found');
+  res.json(await postView(post._id, req.user._id));
+}));
+r.delete('/posts/:id/like', h(async (req, res) => {
+  const post = await Post.findByIdAndUpdate(needId(req.params.id, 'post'), { $pull: { likes: req.user._id } }, { returnDocument: 'after' })
+    ?? fail(404, 'Post not found');
+  res.json(await postView(post._id, req.user._id));
+}));
+
+const commentView = c => ({ id: String(c._id), post: String(c.post), body: c.body, createdAt: c.createdAt, editedAt: c.editedAt ?? null,
+  author: userBrief(c.author) });
+
+r.get('/posts/:id/comments', h(async (req, res) => {
+  const comments = await Comment.find({ post: needId(req.params.id, 'post') }).sort({ _id: 1 }).limit(200).populate('author', USER_BRIEF).lean();
+  res.json(comments.filter(c => c.author).map(commentView));
+}));
+r.post('/posts/:id/comments', h(async (req, res) => {
+  const post = await Post.findById(needId(req.params.id, 'post')) ?? fail(404, 'Post not found');
+  const body = str(req.body.body, 1000);
+  if (!body) fail(400, 'Write a comment first');
+  const c = await Comment.create({ post: post._id, author: req.user._id, body });
+  await Post.updateOne({ _id: post._id }, { $inc: { commentCount: 1 } });
+  if (!post.author.equals(req.user._id)) {
+    await emitTo([String(post.author)], 'notice', { text: `@${req.user.handle} commented on your post` });
+  }
+  res.status(201).json(commentView(await c.populate('author', USER_BRIEF)));
+}));
+r.patch('/comments/:id', h(async (req, res) => {
+  const c = await Comment.findById(needId(req.params.id, 'comment')) ?? fail(404, 'Comment not found');
+  if (!c.author.equals(req.user._id)) fail(403, 'Not your comment');
+  const body = str(req.body.body, 1000);
+  if (!body) fail(400, 'Write a comment first');
+  c.body = body;
+  c.editedAt = new Date();
+  await c.save();
+  res.json(commentView(await c.populate('author', USER_BRIEF)));
+}));
+// The comment's author or the post's author can remove it.
+r.delete('/comments/:id', h(async (req, res) => {
+  const c = await Comment.findById(needId(req.params.id, 'comment')) ?? fail(404, 'Comment not found');
+  const post = await Post.findById(c.post, 'author');
+  if (!c.author.equals(req.user._id) && !post?.author.equals(req.user._id)) fail(403, 'You cannot delete this comment');
+  await c.deleteOne();
+  await Post.updateOne({ _id: c.post }, { $inc: { commentCount: -1 } });
+  res.status(204).end();
 }));
 
 r.get('/conversations', h(async (req, res) => {
@@ -309,6 +439,30 @@ r.get('/messages/:id/audio-link', h(async (req, res) => {
 }));
 
 // ======================= helpers =======================
+async function ownPost(req) {
+  const post = await Post.findById(needId(req.params.id, 'post')) ?? fail(404, 'Post not found');
+  if (!post.author.equals(req.user._id)) fail(403, 'This is not your post');
+  return post;
+}
+
+async function removePost(postId) {
+  await Comment.deleteMany({ post: postId });
+  await Post.deleteOne({ _id: postId });
+  await emitAll('post-removed', { id: String(postId) });
+}
+
+// Learners keep their instructor and root ids, so credit is not lost.
+async function removeSkill(skill) {
+  const resources = await Resource.find({ skill: skill._id });
+  for (const x of resources) if (x.fileId) await deleteFile(x.fileId);
+  await AccessRequest.deleteMany({ resource: { $in: resources.map(x => x._id) } });
+  await Resource.deleteMany({ skill: skill._id });
+  // Activity posts about this skill would link to a page that no longer exists.
+  const posts = await Post.find({ skill: skill._id, author: skill.owner }, '_id');
+  for (const p of posts) await removePost(p._id);
+  await skill.deleteOne();
+}
+
 async function ownSkill(req) {
   const skill = await Skill.findById(needId(req.params.id, 'skill')) ?? fail(404, 'Skill not found');
   if (!skill.owner.equals(req.user._id)) fail(403, 'This is not your skill');
