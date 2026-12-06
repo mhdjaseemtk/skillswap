@@ -1,18 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { FileText, MessageCircle, Mic, Newspaper } from 'lucide-react';
-import { PostCard } from '@/components/posts';
+import { MessageCircle, Mic, Newspaper } from 'lucide-react';
+import { PostCard, PostComposer } from '@/components/posts';
 import { usePresence } from '@/lib/presence';
-import { Avatar, Empty, PageLoader, Spinner } from '@/components/ui';
+import { Avatar, Empty, PageLoader } from '@/components/ui';
 import { api, timeAgo } from '@/lib/api';
 import { useSession } from '@/lib/session';
 
 export default function FeedPage() {
   const { user, socket, toast } = useSession();
   const [posts, setPosts] = useState(null);
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(true);
 
   useEffect(() => { api('/feed').then(p => { setPosts(p); setMore(p.length === 30); }).catch(e => toast(e.message, 'error')); }, [toast]);
@@ -21,10 +19,12 @@ export default function FeedPage() {
     const onPost = p => setPosts(ps => (ps && !ps.some(x => x.id === p.id) ? [p, ...ps] : ps));
     const onRemoved = ({ id }) => setPosts(ps => ps?.filter(x => x.id !== id));
     const onUpdated = u => setPosts(ps => ps?.map(x => (x.id === u.id ? { ...x, ...u } : x)));
+    const onLocal = e => onPost(e.detail);
+    window.addEventListener('skillswap:post', onLocal);
     socket.on('post', onPost);
     socket.on('post-removed', onRemoved);
     socket.on('post-updated', onUpdated);
-    return () => { socket.off('post', onPost); socket.off('post-removed', onRemoved); socket.off('post-updated', onUpdated); };
+    return () => { window.removeEventListener('skillswap:post', onLocal); socket.off('post', onPost); socket.off('post-removed', onRemoved); socket.off('post-updated', onUpdated); };
   }, [socket]);
 
   const loadMore = useCallback(async () => {
@@ -32,18 +32,6 @@ export default function FeedPage() {
     setPosts(ps => [...ps, ...older]);
     setMore(older.length === 30);
   }, [posts]);
-
-  async function submit(e) {
-    e.preventDefault();
-    if (!body.trim()) return;
-    setBusy(true);
-    try {
-      const p = await api('/posts', { method: 'POST', body: { body } });
-      setPosts(ps => (ps && !ps.some(x => x.id === p.id) ? [p, ...ps] : ps));
-      setBody('');
-    } catch (err) { toast(err.message, 'error'); }
-    setBusy(false);
-  }
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -53,20 +41,9 @@ export default function FeedPage() {
           <h1 className="mt-1 text-[26px] font-semibold tracking-tight">What people are learning</h1>
         </div>
 
-        <form onSubmit={submit} className="card mb-6 p-4">
-          <div className="flex gap-3">
-            <Avatar user={user} size={36} />
-            <label htmlFor="composer" className="sr-only">Write a post</label>
-            <textarea id="composer" value={body} onChange={e => setBody(e.target.value)} rows={2} maxLength={2000}
-              placeholder="What skill are you sharing today?" className="w-full resize-none bg-transparent pt-1.5 text-[15px] outline-none placeholder:text-slate-400" />
-          </div>
-          <div className="mt-3 flex items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-            <Link href="/skills" className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900"><FileText size={14} /> Material</Link>
-            <Link href="/chat" className="inline-flex items-center gap-1.5 rounded-md bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-100 dark:bg-brand-500/10 dark:text-brand-300"><Mic size={14} /> Voice note</Link>
-            <span className="ml-auto font-mono text-[11px] text-slate-400">{body.length}/2000</span>
-            <button className="btn-primary px-4 py-2" disabled={busy || !body.trim()}>{busy && <Spinner />} Post</button>
-          </div>
-        </form>
+        <div className="card mb-6 p-4">
+          <PostComposer onPosted={p => setPosts(ps => (ps && !ps.some(x => x.id === p.id) ? [p, ...ps] : ps))} />
+        </div>
 
         {!posts ? <PageLoader /> : posts.length === 0 ? <Empty icon={Newspaper} title="Nothing here yet">Add a skill or write the first post.</Empty> : (
           <div className="space-y-3">

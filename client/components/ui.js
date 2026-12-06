@@ -31,6 +31,15 @@ export function Avatar({ user, size = 40, status = true }) {
   );
 }
 
+// Profile cover image, or the quiet dot pattern when there is none.
+export function Banner({ user, className = '' }) {
+  if (user?.bannerUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={fileUrl(user.bannerUrl)} alt="" className={`block w-full bg-slate-100 object-cover dark:bg-slate-800 ${className}`} />;
+  }
+  return <div className={`w-full bg-slate-50 bg-[radial-gradient(var(--color-slate-300)_1px,transparent_1px)] [background-size:14px_14px] dark:bg-slate-900 dark:bg-[radial-gradient(var(--color-slate-700)_1px,transparent_1px)] ${className}`} />;
+}
+
 // "Online" in green, or "Last seen 5m ago". Nothing when the person hides it.
 export function PresenceText({ user, className = '' }) {
   if (!user || user.online == null) return null;

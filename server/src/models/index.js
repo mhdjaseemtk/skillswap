@@ -13,12 +13,14 @@ const UserSchema = new Schema({
   passwordHash: { type: String, required: true, select: false },
   bio: { type: String, default: '', maxlength: 400 },
   avatar: { type: Schema.Types.ObjectId, default: null }, // GridFS image
+  banner: { type: Schema.Types.ObjectId, default: null }, // GridFS cover image for the profile
   lastSeenAt: { type: Date, default: null },
   showPresence: { type: Boolean, default: true }, // let others see online / last seen
 }, opts);
 
 // Public, cache-busting link to a profile photo (null when there is none).
 export const avatarUrl = u => (u?.avatar ? `/api/files/avatar/${u._id}?v=${u.avatar}` : null);
+export const bannerUrl = u => (u?.banner ? `/api/files/banner/${u._id}?v=${u.banner}` : null);
 // Fields to populate wherever a user is shown next to content.
 export const USER_BRIEF = 'handle name avatar lastSeenAt showPresence';
 
@@ -29,7 +31,7 @@ export const presence = u => (u?.showPresence === false
   : { online: !!u?.lastSeenAt && Date.now() - new Date(u.lastSeenAt) < ONLINE_MS, lastSeenAt: u?.lastSeenAt ?? null });
 
 UserSchema.methods.toPublic = function toPublic() {
-  return { id: this.id, handle: this.handle, name: this.name, bio: this.bio, avatarUrl: avatarUrl(this), ...presence(this), createdAt: this.createdAt };
+  return { id: this.id, handle: this.handle, name: this.name, bio: this.bio, avatarUrl: avatarUrl(this), bannerUrl: bannerUrl(this), ...presence(this), createdAt: this.createdAt };
 };
 export const User = model('User', UserSchema);
 
@@ -87,8 +89,9 @@ export const AccessRequest = model('AccessRequest', new Schema({
 export const Post = model('Post', new Schema({
   author: id('User'),
   kind: { type: String, enum: ['post', 'joined', 'skill', 'resource', 'lineage'], default: 'post' },
-  body: { type: String, required: true, maxlength: 2000 },
+  body: { type: String, default: '', maxlength: 2000 },
   skill: id('Skill', false),
+  image: { type: Schema.Types.ObjectId, default: null }, // optional GridFS photo on a post
   likes: { type: [{ type: Schema.Types.ObjectId, ref: 'User' }], default: [] },
   commentCount: { type: Number, default: 0 },
   editedAt: { type: Date, default: null },

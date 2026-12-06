@@ -2,8 +2,8 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Mic, MessageCircle, Play, Send, Square } from 'lucide-react';
-import { Avatar, Empty, PageLoader, PresenceText, Spinner } from '@/components/ui';
+import { ArrowLeft, Mic, MessageCircle, MoreVertical, Play, Send, Square, Trash2 } from 'lucide-react';
+import { Avatar, Empty, Menu, MenuItem, PageLoader, PresenceText, Spinner } from '@/components/ui';
 import { usePresence } from '@/lib/presence';
 import { api, fileUrl, timeAgo } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -24,7 +24,8 @@ function Chat() {
   useEffect(() => {
     if (!socket) return undefined;
     socket.on('message', loadConvos);
-    return () => socket.off('message', loadConvos);
+    socket.on('message-removed', loadConvos);
+    return () => { socket.off('message', loadConvos); socket.off('message-removed', loadConvos); };
   }, [socket, loadConvos]);
 
   const live = usePresence([...(convos ?? []).map(c => c.user.id), ...people.map(p => p.id)]);
@@ -88,8 +89,9 @@ function Conversation({ other, onSent }) {
     };
     let t;
     const onTyping = ({ from }) => { if (from === other.id) { setTyping(true); clearTimeout(t); t = setTimeout(() => setTyping(false), 3000); } };
-    socket.on('message', onMsg); socket.on('typing', onTyping);
-    return () => { socket.off('message', onMsg); socket.off('typing', onTyping); clearTimeout(t); };
+    const onRemoved = ({ id }) => setMsgs(ms => ms?.filter(x => x.id !== id));
+    socket.on('message', onMsg); socket.on('typing', onTyping); socket.on('message-removed', onRemoved);
+    return () => { socket.off('message', onMsg); socket.off('typing', onTyping); socket.off('message-removed', onRemoved); clearTimeout(t); };
   }, [socket, other.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs, typing]);
   useEffect(() => {
@@ -150,7 +152,8 @@ function Conversation({ other, onSent }) {
       </header>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-slate-50 p-4 dark:bg-slate-900/40">
         {!msgs ? <PageLoader /> : msgs.length === 0 ? <p className="py-10 text-center text-sm text-slate-500">Say hello to {other.name}.</p>
-          : msgs.map(m => <Bubble key={m.id} m={m} mine={m.from === user.id} />)}
+          : msgs.map(m => <Bubble key={m.id} m={m} mine={m.from === user.id}
+            onDeleted={() => { setMsgs(ms => ms.filter(x => x.id !== m.id)); onSent(); }} />)}
         {typing && <div className="w-16 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900"><span className="flex gap-1">{[0, 1, 2].map(i => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-slate-400" style={{ animationDelay: `${i * 0.15}s` }} />)}</span></div>}
         <div ref={bottom} />
       </div>
@@ -175,14 +178,25 @@ function Conversation({ other, onSent }) {
   );
 }
 
-function Bubble({ m, mine }) {
+function Bubble({ m, mine, onDeleted }) {
   const { toast } = useSession();
   const [src, setSrc] = useState(null);
   async function loadAudio() {
     try { const { url } = await api(`/messages/${m.id}/audio-link`); setSrc(fileUrl(url)); } catch (e) { toast(e.message, 'error'); }
   }
+  async function remove() {
+    if (!confirm(m.hasAudio ? 'Delete this voice message for everyone?' : 'Delete this message for everyone?')) return;
+    try { await api(`/messages/${m.id}`, { method: 'DELETE' }); onDeleted(); toast(m.hasAudio ? 'Voice message deleted' : 'Message deleted'); }
+    catch (e) { toast(e.message, 'error'); }
+  }
   return (
-    <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+    <div className={`group flex items-center gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
+      {mine && (
+        <Menu label="Message actions" align="right" panelClassName="min-w-44"
+          trigger={<span className="grid h-7 w-7 place-items-center rounded-full text-slate-400 opacity-100 transition hover:bg-slate-200 hover:text-slate-700 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 dark:hover:bg-slate-800 dark:hover:text-slate-200"><MoreVertical size={16} /></span>}>
+          <MenuItem icon={Trash2} danger onClick={remove}>{m.hasAudio ? 'Delete voice message' : 'Delete message'}</MenuItem>
+        </Menu>
+      )}
       <div className={`max-w-[78%] rounded-xl px-3.5 py-2 ${mine ? 'rounded-br-sm bg-slate-950 text-white dark:bg-white dark:text-slate-950' : 'rounded-bl-sm border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'}`}>
         {m.hasAudio ? (
           <div className="space-y-1.5 py-0.5">

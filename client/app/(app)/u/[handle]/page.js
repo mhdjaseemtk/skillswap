@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { MessageCircle, Newspaper, Settings, Sparkles } from 'lucide-react';
 import { PostCard } from '@/components/posts';
 import { SkillCard } from '@/components/skills';
-import { Avatar, Empty, PageLoader, PresenceText } from '@/components/ui';
+import { Avatar, Banner, Empty, PageLoader, PresenceText } from '@/components/ui';
 import { usePresence } from '@/lib/presence';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
@@ -30,7 +30,7 @@ export default function ProfilePage({ params }) {
   return (
     <div className="w-full space-y-6">
       <section className="card overflow-hidden">
-        <div className="h-24 border-b border-slate-200 bg-slate-50 bg-[radial-gradient(var(--color-slate-300)_1px,transparent_1px)] [background-size:14px_14px] dark:border-slate-800 dark:bg-slate-900 dark:bg-[radial-gradient(var(--color-slate-700)_1px,transparent_1px)]" />
+        <Banner user={profile} className="aspect-[4/1] max-h-64 min-h-24 border-b border-slate-200 dark:border-slate-800" />
         <div className="px-5 pb-5">
           <div className="-mt-10 flex items-end justify-between gap-3">
             <span className="rounded-full ring-4 ring-white dark:ring-slate-950"><Avatar user={live(profile)} size={80} /></span>

@@ -14,6 +14,7 @@ const str = (v, max = 2000) => (typeof v === 'string' ? v.trim().slice(0, max) :
 const needId = (v, what) => { if (!isId(v)) fail(400, `Invalid ${what}`); return v; };
 const AVATAR_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const AVATAR_MAX = 2 * 1024 * 1024;
+const BANNER_MAX = 3 * 1024 * 1024;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const KIND_MIME = { pdf: m => m === 'application/pdf', video: m => m.startsWith('video/'), audio: m => m.startsWith('audio/') };
 
@@ -64,6 +65,19 @@ r.get('/files/avatar/:userId', h(async (req, res) => {
   await streamFile(res, user.avatar, null, 'public, max-age=31536000, immutable');
 }));
 
+r.get('/files/banner/:userId', h(async (req, res) => {
+  const user = await User.findById(needId(req.params.userId, 'user')) ?? fail(404, 'User not found');
+  if (!user.banner) fail(404, 'No banner');
+  await streamFile(res, user.banner, null, 'public, max-age=31536000, immutable');
+}));
+
+// Post photos load in plain <img> tags, like profile photos.
+r.get('/files/post/:id', h(async (req, res) => {
+  const post = await Post.findById(needId(req.params.id, 'post')) ?? fail(404, 'Post not found');
+  if (!post.image) fail(404, 'No photo');
+  await streamFile(res, post.image, null, 'public, max-age=31536000, immutable');
+}));
+
 r.use(requireAuth);
 
 // ======================= Account settings =======================
@@ -91,20 +105,23 @@ r.patch('/me', h(async (req, res) => {
   res.json(meView(req.user));
 }));
 
-r.put('/me/avatar', upload.single('avatar'), h(async (req, res) => {
-  if (!req.file) fail(400, 'Choose a photo');
-  if (!AVATAR_MIME.includes(req.file.mimetype)) fail(400, 'Use a JPG, PNG, WebP or GIF image');
-  if (req.file.size > AVATAR_MAX) fail(413, 'Photos can be at most 2 MB');
-  const old = req.user.avatar;
-  req.user.avatar = await saveFile(req.file);
-  await req.user.save();
-  if (old) await deleteFile(old);
-  res.json(meView(req.user));
-}));
-r.delete('/me/avatar', h(async (req, res) => {
-  if (req.user.avatar) { await deleteFile(req.user.avatar); req.user.avatar = null; await req.user.save(); }
-  res.json(meView(req.user));
-}));
+// Profile photo (avatar) and cover image (banner) share the same upload rules.
+for (const [field, max, maxText] of [['avatar', AVATAR_MAX, '2 MB'], ['banner', BANNER_MAX, '3 MB']]) {
+  r.put(`/me/${field}`, upload.single(field), h(async (req, res) => {
+    if (!req.file) fail(400, 'Choose an image');
+    if (!AVATAR_MIME.includes(req.file.mimetype)) fail(400, 'Use a JPG, PNG, WebP or GIF image');
+    if (req.file.size > max) fail(413, `Images can be at most ${maxText}`);
+    const old = req.user[field];
+    req.user[field] = await saveFile(req.file);
+    await req.user.save();
+    if (old) await deleteFile(old);
+    res.json(meView(req.user));
+  }));
+  r.delete(`/me/${field}`, h(async (req, res) => {
+    if (req.user[field]) { await deleteFile(req.user[field]); req.user[field] = null; await req.user.save(); }
+    res.json(meView(req.user));
+  }));
+}
 
 r.post('/me/password', h(async (req, res) => {
   const me = await User.findById(req.user._id).select('+passwordHash');
@@ -135,6 +152,7 @@ r.delete('/me', h(async (req, res) => {
   await Comment.deleteMany({ author: id });
   await Post.updateMany({ likes: id }, { $pull: { likes: id } });
   if (me.avatar) await deleteFile(me.avatar);
+  if (me.banner) await deleteFile(me.banner);
   await me.deleteOne();
   res.status(204).end();
 }));
@@ -314,17 +332,24 @@ r.get('/feed', h(async (req, res) => {
   const posts = await Post.find(filter).sort({ _id: -1 }).limit(30).select('_id');
   res.json((await Promise.all(posts.map(p => postView(p._id, req.user._id)))).filter(Boolean));
 }));
-r.post('/posts', h(async (req, res) => {
+// JSON { body }, or multipart with "body" and an optional "image".
+r.post('/posts', upload.single('image'), h(async (req, res) => {
   const body = str(req.body.body, 2000);
-  if (!body) fail(400, 'Write something first');
-  res.status(201).json(await addPost(req.user._id, 'post', body));
+  if (!body && !req.file) fail(400, 'Write something or add a photo first');
+  let image = null;
+  if (req.file) {
+    if (!AVATAR_MIME.includes(req.file.mimetype)) fail(400, 'Use a JPG, PNG, WebP or GIF image');
+    if (req.file.size > BANNER_MAX) fail(413, 'Photos can be at most 3 MB');
+    image = await saveFile(req.file);
+  }
+  res.status(201).json(await addPost(req.user._id, 'post', body, null, image));
 }));
 
 r.patch('/posts/:id', h(async (req, res) => {
   const post = await ownPost(req);
   if (post.kind !== 'post') fail(400, 'Activity updates cannot be edited, only deleted');
   const body = str(req.body.body, 2000);
-  if (!body) fail(400, 'Write something first');
+  if (!body && !post.image) fail(400, 'Write something first');
   post.body = body;
   post.editedAt = new Date();
   await post.save();
@@ -442,6 +467,16 @@ r.post('/messages/:userId', upload.single('audio'), h(async (req, res) => {
   res.status(201).json(view);
 }));
 
+// Delete one of your own messages (text or voice note) for both people.
+r.delete('/messages/:id', h(async (req, res) => {
+  const m = await Message.findById(needId(req.params.id, 'message')) ?? fail(404, 'Message not found');
+  if (!m.from.equals(req.user._id)) fail(403, 'You can only delete messages you sent');
+  if (m.audio?.fileId) await deleteFile(m.audio.fileId);
+  await m.deleteOne();
+  await emitTo([String(m.from), String(m.to)], 'message-removed', { id: String(m._id), from: String(m.from), to: String(m.to) });
+  res.status(204).end();
+}));
+
 r.get('/messages/:id/audio-link', h(async (req, res) => {
   const m = await Message.findById(needId(req.params.id, 'message')) ?? fail(404, 'Message not found');
   if (!m.from.equals(req.user._id) && !m.to.equals(req.user._id)) fail(403, 'Not your conversation');
@@ -456,6 +491,8 @@ async function ownPost(req) {
 }
 
 async function removePost(postId) {
+  const post = await Post.findById(postId, 'image');
+  if (post?.image) await deleteFile(post.image);
   await Comment.deleteMany({ post: postId });
   await Post.deleteOne({ _id: postId });
   await emitAll('post-removed', { id: String(postId) });
