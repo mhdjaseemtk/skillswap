@@ -182,6 +182,30 @@ test('module 3: text and voice messages with transcript, private to the pair', a
   assert.equal(convos[0].user.handle, 'asha');
 });
 
+test('chat: delete your own text and voice messages only', async () => {
+  const t = (await as('chen').post(`/api/messages/${u.dev.id}`).send({ body: 'typo' })).body;
+  const v = (await as('chen').post(`/api/messages/${u.dev.id}`)
+    .attach('audio', Buffer.from([1, 2]), { filename: 'v.webm', contentType: 'audio/webm' })).body;
+  assert.equal((await as('dev').del(`/api/messages/${t.id}`)).status, 403);
+  assert.equal((await as('chen').del(`/api/messages/${t.id}`)).status, 204);
+  assert.equal((await as('chen').del(`/api/messages/${v.id}`)).status, 204);
+  assert.equal((await as('chen').del(`/api/messages/${v.id}`)).status, 404);
+  assert.equal((await as('dev').get(`/api/messages/${u.chen.id}`)).body.length, 0);
+});
+
+test('posts: a photo post shows its image, and deleting it removes the photo', async () => {
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  assert.equal((await as('chen').post('/api/posts').send({ body: '' })).status, 400);
+  const p = await as('chen').post('/api/posts').field('body', 'My setup').attach('image', png, { filename: 'p.png', contentType: 'image/png' });
+  assert.equal(p.status, 201);
+  assert.match(p.body.imageUrl, /^\/api\/files\/post\//);
+  assert.equal((await request(app).get(p.body.imageUrl)).status, 200);
+  const onlyPhoto = await as('chen').post('/api/posts').attach('image', png, { filename: 'p.png', contentType: 'image/png' });
+  assert.equal(onlyPhoto.status, 201);
+  assert.equal((await as('chen').del(`/api/posts/${p.body.id}`)).status, 204);
+  assert.equal((await request(app).get(p.body.imageUrl)).status, 404);
+});
+
 test('posts: edit, like, comment, and delete your own post only', async () => {
   const p = (await as('ben').post('/api/posts').send({ body: 'First try' })).body;
   assert.equal((await as('chen').patch(`/api/posts/${p.id}`).send({ body: 'hacked' })).status, 403);
@@ -228,6 +252,11 @@ test('settings: profile, email, photo and password', async () => {
   assert.equal(img.status, 200);
   assert.equal(img.headers['content-type'], 'image/png');
   assert.equal((await as('dev').del('/api/me/avatar')).body.avatarUrl, null);
+  const withBanner = await as('dev').put('/api/me/banner').attach('banner', png, { filename: 'b.png', contentType: 'image/png' });
+  assert.match(withBanner.body.bannerUrl, /^\/api\/files\/banner\//);
+  assert.equal((await request(app).get(withBanner.body.bannerUrl)).status, 200);
+  assert.equal((await as('ben').get('/api/users/dev')).body.bannerUrl, withBanner.body.bannerUrl);
+  assert.equal((await as('dev').del('/api/me/banner')).body.bannerUrl, null);
 
   assert.equal((await as('dev').post('/api/me/password').send({ current: 'wrong', next: 'newpassword1' })).status, 400);
   assert.equal((await as('dev').post('/api/me/password').send({ current: 'password123', next: 'newpassword1' })).status, 204);

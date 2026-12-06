@@ -1,29 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Eye, KeyRound, LogOut, Mail, Palette, Trash2, UserRound } from 'lucide-react';
+import { Camera, Check, Image as ImageIcon, Eye, KeyRound, LogOut, Mail, Palette, Trash2, UserRound } from 'lucide-react';
 import ThemeSwitch from '@/components/ThemeSwitch';
-import { Avatar, PageHeader, PageLoader, Spinner } from '@/components/ui';
+import { Avatar, Banner, PageHeader, PageLoader, Spinner } from '@/components/ui';
 import { api, setToken } from '@/lib/api';
 import { useSession } from '@/lib/session';
-
-// Shrinks a picked photo to a 400px square JPEG before upload, so it stays small.
-function squareJpeg(file, size = 400) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = Math.min(size, side);
-      canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Could not read that image'))), 'image/jpeg', 0.88);
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that image')); };
-    img.src = url;
-  });
-}
+import { shrinkImage } from '@/lib/image';
 
 function Section({ icon: Icon, title, subtitle, children, danger = false }) {
   return (
@@ -69,8 +52,29 @@ export default function SettingsPage() {
 function ProfileSection({ me, onSaved }) {
   const { toast } = useSession();
   const fileRef = useRef(null);
+  const bannerRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [bannerBusy, setBannerBusy] = useState(false);
+
+  async function pickBanner(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return toast('Choose an image file', 'error');
+    setBannerBusy(true);
+    try {
+      const form = new FormData();
+      form.set('banner', await shrinkImage(file, { maxWidth: 1500, aspect: 4 }), 'banner.jpg');
+      onSaved(await api('/me/banner', { method: 'PUT', form }), 'Banner updated');
+    } catch (err) { toast(err.message, 'error'); }
+    setBannerBusy(false);
+  }
+  async function removeBanner() {
+    setBannerBusy(true);
+    try { onSaved(await api('/me/banner', { method: 'DELETE' }), 'Banner removed'); } catch (err) { toast(err.message, 'error'); }
+    setBannerBusy(false);
+  }
 
   async function pick(e) {
     const file = e.target.files?.[0];
@@ -80,7 +84,7 @@ function ProfileSection({ me, onSaved }) {
     setPhotoBusy(true);
     try {
       const form = new FormData();
-      form.set('avatar', await squareJpeg(file), 'avatar.jpg');
+      form.set('avatar', await shrinkImage(file, { maxWidth: 400, aspect: 1, quality: 0.88 }), 'avatar.jpg');
       onSaved(await api('/me/avatar', { method: 'PUT', form }), 'Photo updated');
     } catch (err) { toast(err.message, 'error'); }
     setPhotoBusy(false);
@@ -100,6 +104,20 @@ function ProfileSection({ me, onSaved }) {
 
   return (
     <Section icon={UserRound} title="Profile" subtitle="Shown to everyone on SkillSwap.">
+      <div className="mb-5">
+        <span className="label">Banner</span>
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+          <Banner user={me} className="aspect-[4/1]" />
+          {bannerBusy && <span className="absolute inset-0 grid place-items-center bg-white/70 dark:bg-slate-950/70"><Spinner /></span>}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input ref={bannerRef} type="file" accept="image/*" onChange={pickBanner} className="hidden" />
+          <button type="button" onClick={() => bannerRef.current?.click()} disabled={bannerBusy} className="btn-ghost"><ImageIcon size={16} /> {me.bannerUrl ? 'Change banner' : 'Upload banner'}</button>
+          {me.bannerUrl && <button type="button" onClick={removeBanner} disabled={bannerBusy} className="btn-danger">Remove</button>}
+          <span className="self-center text-xs text-slate-500">Wide images work best (4:1).</span>
+        </div>
+      </div>
+      <span className="label">Photo</span>
       <div className="mb-5 flex flex-wrap items-center gap-4">
         <span className="relative">
           <Avatar user={me} size={72} />

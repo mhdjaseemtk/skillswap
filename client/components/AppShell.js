@@ -1,11 +1,12 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect } from 'react';
-import { ArrowLeftRight, Bell, Compass, Home, Inbox, LogOut, MessageCircle, Plus, Search, Settings, Sparkles, UserRound } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeftRight, Bell, Compass, Home, Inbox, LogOut, MessageCircle, PenSquare, Plus, Search, Settings, Sparkles, UserRound, X } from 'lucide-react';
 import { useSession } from '@/lib/session';
 import { Avatar, Menu, MenuDivider, MenuItem, PageLoader } from './ui';
 import ThemeSwitch from './ThemeSwitch';
+import { PostComposer } from './posts';
 
 const NAV = [
   { href: '/', label: 'Feed', icon: Home },
@@ -28,6 +29,7 @@ export default function AppShell({ children }) {
   const { user, logout, pendingCount, unreadChats } = useSession();
   const path = usePathname();
   const router = useRouter();
+  const [composing, setComposing] = useState(false);
 
   useEffect(() => { if (user === null) router.replace('/login'); }, [user, router]);
   if (!user) return <PageLoader />;
@@ -44,7 +46,8 @@ export default function AppShell({ children }) {
             <Search size={16} /> Search skills, people or materials
           </Link>
           <div className="ml-auto flex items-center gap-2">
-            <Link href="/skills" className="btn-primary hidden h-10 px-3.5 sm:inline-flex"><Plus size={16} /> Share a skill</Link>
+            <button onClick={() => setComposing(true)} className="btn-primary h-10 px-3.5" aria-label="Create post"><PenSquare size={16} /> <span className="hidden sm:inline">Create post</span></button>
+            <Link href="/skills" className="btn-ghost hidden h-10 px-3.5 lg:inline-flex"><Plus size={16} /> Share a skill</Link>
             <Link href="/requests" className="relative grid h-10 w-10 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-900" aria-label="Requests">
               <Bell size={18} />
               {pendingCount > 0 && <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-brand-600 ring-2 ring-white dark:ring-slate-950" />}
@@ -104,6 +107,26 @@ export default function AppShell({ children }) {
           </Link>
         ))}
       </nav>
+      {composing && <ComposeDialog onClose={() => setComposing(false)} onPosted={() => { setComposing(false); if (path !== '/') router.push('/'); }} />}
+    </div>
+  );
+}
+
+function ComposeDialog({ onClose, onPosted }) {
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/40 p-4 pt-[12vh]" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="compose-title" className="card w-full max-w-xl bg-white p-4 dark:bg-slate-950">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 id="compose-title" className="font-semibold">Create post</h2>
+          <button onClick={onClose} className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-900" aria-label="Close"><X size={18} /></button>
+        </div>
+        <PostComposer autoFocus onPosted={onPosted} />
+      </div>
     </div>
   );
 }

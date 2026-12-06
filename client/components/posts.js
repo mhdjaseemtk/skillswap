@@ -1,9 +1,10 @@
 'use client';
 // A feed post with its owner menu (edit, delete), likes and comments.
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { ArrowRight, Check, FileText, GitBranch, Heart, MessageSquare, Pencil, Send, Sparkles, Trash2, UserPlus, X } from 'lucide-react';
-import { api, timeAgo } from '@/lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, FileText, GitBranch, Heart, Image as ImageIcon, MessageSquare, Pencil, Send, Sparkles, Trash2, UserPlus, X } from 'lucide-react';
+import { api, fileUrl, timeAgo } from '@/lib/api';
+import { shrinkImage } from '@/lib/image';
 import { useSession } from '@/lib/session';
 import { Avatar, Menu, MenuItem, Spinner } from './ui';
 
@@ -29,7 +30,7 @@ export function PostCard({ post: p, onChange, onRemove }) {
 
   async function save(e) {
     e.preventDefault();
-    if (!draft.trim()) return;
+    if (!draft.trim() && !p.imageUrl) return;
     setBusy(true);
     try { onChange(await api(`/posts/${p.id}`, { method: 'PATCH', body: { body: draft } })); setEditing(false); toast('Post updated', 'success'); }
     catch (err) { toast(err.message, 'error'); }
@@ -69,10 +70,17 @@ export function PostCard({ post: p, onChange, onRemove }) {
           <textarea value={draft} onChange={e => setDraft(e.target.value)} rows={3} maxLength={2000} className="input" autoFocus aria-label="Edit post" />
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setEditing(false)} className="btn-ghost px-3 py-1.5"><X size={15} /> Cancel</button>
-            <button className="btn-primary px-3 py-1.5" disabled={busy || !draft.trim()}>{busy ? <Spinner /> : <Check size={15} />} Save</button>
+            <button className="btn-primary px-3 py-1.5" disabled={busy || (!draft.trim() && !p.imageUrl)}>{busy ? <Spinner /> : <Check size={15} />} Save</button>
           </div>
         </form>
-      ) : <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-relaxed"><Rich text={p.body} /></p>}
+      ) : p.body && <p className="mt-3 whitespace-pre-wrap break-words text-[15px] leading-relaxed"><Rich text={p.body} /></p>}
+
+      {p.imageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <a href={fileUrl(p.imageUrl)} target="_blank" rel="noreferrer" className="mt-3 block overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+          <img src={fileUrl(p.imageUrl)} alt="" loading="lazy" className="max-h-[520px] w-full bg-slate-50 object-contain dark:bg-slate-900" />
+        </a>
+      )}
 
       {p.skill && (
         <Link href={`/skills/${p.skill}`} className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-3 py-1.5 text-sm font-medium hover:border-slate-950 dark:border-slate-800 dark:hover:border-white">
@@ -155,5 +163,68 @@ function Comments({ post, onCount }) {
         <button className="btn-primary px-3 py-2" disabled={busy || !body.trim()} aria-label="Send comment">{busy ? <Spinner /> : <Send size={15} />}</button>
       </form>
     </div>
+  );
+}
+
+// Write a post with an optional photo. Used on the feed and in the "Create post" dialog.
+export function PostComposer({ onPosted, autoFocus = false, placeholder = 'Write a post: an update, a question, a tip...' }) {
+  const { user, toast } = useSession();
+  const [body, setBody] = useState('');
+  const [photo, setPhoto] = useState(null); // { blob, preview }
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef(null);
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.preview); }, [photo]);
+
+  async function pick(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return toast('Choose an image file', 'error');
+    try { const blob = await shrinkImage(file, { maxWidth: 1600 }); setPhoto({ blob, preview: URL.createObjectURL(blob) }); }
+    catch (err) { toast(err.message, 'error'); }
+  }
+  async function submit(e) {
+    e.preventDefault();
+    if (!body.trim() && !photo) return;
+    setBusy(true);
+    try {
+      let p;
+      if (photo) {
+        const form = new FormData();
+        form.set('body', body);
+        form.set('image', photo.blob, 'photo.jpg');
+        p = await api('/posts', { method: 'POST', form });
+      } else p = await api('/posts', { method: 'POST', body: { body } });
+      setBody(''); setPhoto(null);
+      toast('Posted', 'success');
+      onPosted?.(p);
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('skillswap:post', { detail: p }));
+    } catch (err) { toast(err.message, 'error'); }
+    setBusy(false);
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <div className="flex items-start gap-3">
+        <Avatar user={user} size={36} />
+        <label htmlFor="composer" className="sr-only">Write a post</label>
+        <textarea id="composer" value={body} onChange={e => setBody(e.target.value)} rows={3} maxLength={2000} autoFocus={autoFocus}
+          placeholder={placeholder} className="w-full resize-none bg-transparent pt-1.5 text-[15px] outline-none placeholder:text-slate-400" />
+      </div>
+      {photo && (
+        <div className="relative ml-12 mt-2 w-fit overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={photo.preview} alt="Selected photo" className="max-h-60 object-contain" />
+          <button type="button" onClick={() => setPhoto(null)} className="absolute right-2 top-2 rounded-full bg-slate-950/70 p-1 text-white hover:bg-slate-950" aria-label="Remove photo"><X size={14} /></button>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+        <input ref={fileRef} type="file" accept="image/*" onChange={pick} className="hidden" />
+        <button type="button" onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900"><ImageIcon size={14} /> Photo</button>
+        <Link href="/skills" className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900"><Sparkles size={14} /> Share a skill</Link>
+        <span className="ml-auto font-mono text-[11px] text-slate-400">{body.length}/2000</span>
+        <button className="btn-primary px-4 py-2" disabled={busy || (!body.trim() && !photo)}>{busy && <Spinner />} Post</button>
+      </div>
+    </form>
   );
 }

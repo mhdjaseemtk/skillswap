@@ -93,8 +93,8 @@ export async function pollEvents(userId, after) {
   return { cursor: events.length ? String(events.at(-1)._id) : after, events: events.map(e => ({ event: e.event, data: e.data })) };
 }
 
-export async function addPost(authorId, kind, body, skillId = null) {
-  const post = await Post.create({ author: authorId, kind, body, skill: skillId });
+export async function addPost(authorId, kind, body, skillId = null, image = null) {
+  const post = await Post.create({ author: authorId, kind, body, skill: skillId, image });
   const view = await postView(post._id);
   await emitAll('post', view);
   return view;
@@ -106,7 +106,8 @@ export async function postView(id, viewerId = null) {
   const likes = p.likes ?? [];
   return { id: String(p._id), kind: p.kind, body: p.body, skill: p.skill ? String(p.skill) : null, createdAt: p.createdAt,
     editedAt: p.editedAt ?? null, likeCount: likes.length, liked: !!viewerId && likes.some(l => String(l) === String(viewerId)),
-    commentCount: p.commentCount ?? 0, author: userBrief(p.author) };
+    commentCount: p.commentCount ?? 0, author: userBrief(p.author),
+    imageUrl: p.image ? `/api/files/post/${p._id}?v=${p.image}` : null };
 }
 
 // ---------- views ----------
